@@ -1,0 +1,260 @@
+package org.example.clink.feature.home
+
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.SavedLink
+import org.example.clink.data.links.SavedLinkStore
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private class FakeSavedLinkStore : SavedLinkStore {
+    val links = MutableStateFlow<List<SavedLink>>(emptyList())
+
+    override fun watchAll(): Flow<List<SavedLink>> = links
+
+    override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
+
+    override suspend fun save(
+        url: String,
+        title: String,
+        domain: String,
+        senderApp: String?,
+        groupId: String?,
+        note: String?,
+    ) = error("not used")
+}
+
+private class MutableClock(var current: Instant) : Clock {
+    override fun now(): Instant = current
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+    private val now = Instant.fromEpochMilliseconds(1_000_000_000_000)
+    private val clock = MutableClock(now)
+    private val store = FakeSavedLinkStore()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun link(
+        url: String,
+        groupId: String? = "recipes",
+        ago: Duration = Duration.ZERO,
+        title: String = "Title",
+        domain: String = "example.com",
+        senderApp: String? = null,
+        note: String? = null,
+    ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago)
+
+    private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
+        store.links.value = links.toList()
+        val vm = HomeViewModel(store, FixedGroups, clock)
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun TestScope.send(vm: HomeViewModel, intent: HomeIntent) {
+        vm.onIntent(intent)
+        advanceUntilIdle()
+    }
+
+    private fun HomeViewModel.addedFor(id: String) = state.value.groups.first { it.id == id }.addedText
+
+    @Test
+    fun noLinksShowsThreeEmptyGroups() = runTest {
+        val vm = newViewModel()
+        val s = vm.state.value
+        assertEquals(listOf("recipes", "dev-reads", "games"), s.groups.map { it.id })
+        assertEquals(listOf("Recipes", "Dev reads", "Games"), s.groups.map { it.name })
+        assertEquals(listOf(0, 0, 0), s.groups.map { it.count })
+        assertEquals(listOf("No links yet", "No links yet", "No links yet"), s.groups.map { it.addedText })
+        assertEquals(listOf(emptyList(), emptyList(), emptyList()), s.groups.map { it.sources })
+        assertNull(s.inboxCount)
+        assertEquals("Search saved links", s.placeholder)
+        assertNull(s.results)
+    }
+
+    @Test
+    fun countsPerGroupAndUnknownGroupCountsAsInbox() = runTest {
+        val vm = newViewModel(
+            link("a", "recipes"), link("b", "recipes"), link("c", "games"),
+            link("d", null), link("e", "removed-group"),
+        )
+        val counts = vm.state.value.groups.associate { it.id to it.count }
+        assertEquals(mapOf("recipes" to 2, "dev-reads" to 0, "games" to 1), counts)
+        assertEquals(2, vm.state.value.inboxCount)
+    }
+
+    @Test
+    fun inboxCountIsNullAtZeroAndNAbove() = runTest {
+        val vm = newViewModel(link("a", "recipes"))
+        assertNull(vm.state.value.inboxCount)
+        store.links.value = listOf(link("a", "recipes"), link("b", null), link("c", null), link("d", null))
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.inboxCount)
+    }
+
+    @Test
+    fun groupsOrderedByNewestLinkWithEmptyLast() = runTest {
+        val vm = newViewModel(
+            link("a", "games", ago = 1.hours),
+            link("b", "recipes", ago = 5.hours),
+        )
+        assertEquals(listOf("games", "recipes", "dev-reads"), vm.state.value.groups.map { it.id })
+    }
+
+    @Test
+    fun tiedNewestKeepFixedOrder() = runTest {
+        val vm = newViewModel(
+            link("a", "games", ago = 1.hours),
+            link("b", "dev-reads", ago = 1.hours),
+            link("c", "recipes", ago = 1.hours),
+        )
+        assertEquals(listOf("recipes", "dev-reads", "games"), vm.state.value.groups.map { it.id })
+    }
+
+    @Test
+    fun letterAndTintPerGroup() = runTest {
+        val vm = newViewModel()
+        val byId = vm.state.value.groups.associateBy { it.id }
+        assertEquals('R', byId.getValue("recipes").letter)
+        assertEquals('D', byId.getValue("dev-reads").letter)
+        assertEquals('G', byId.getValue("games").letter)
+        assertEquals(Color(0xFFF6E3CF), byId.getValue("recipes").tint)
+        assertEquals(Color(0xFFDDE3FA), byId.getValue("dev-reads").tint)
+        assertEquals(Color(0xFFD5EEE7), byId.getValue("games").tint)
+    }
+
+    @Test
+    fun addedTextAtBoundaries() = runTest {
+        val cases = listOf(
+            0.seconds to "just now",
+            59.seconds to "just now",
+            1.minutes to "1m ago",
+            59.minutes to "59m ago",
+            1.hours to "1h ago",
+            (23.hours + 59.minutes) to "23h ago",
+            24.hours to "yesterday",
+            (47.hours + 59.minutes) to "yesterday",
+            48.hours to "2d ago",
+            6.days to "6d ago",
+            7.days to "1w ago",
+            34.days to "4w ago",
+            35.days to "1mo ago",
+            60.days to "2mo ago",
+            (-5).minutes to "just now",
+        )
+        for ((ago, expected) in cases) {
+            store.links.value = listOf(link("a", ago = ago))
+            val vm = HomeViewModel(store, FixedGroups, clock)
+            advanceUntilIdle()
+            assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
+        }
+    }
+
+    @Test
+    fun chipsAreDistinctNewestFirstSkippingNullSenders() = runTest {
+        val vm = newViewModel(
+            link("a", ago = 3.hours, senderApp = "Chrome"),
+            link("b", ago = 1.hours, senderApp = "Slack"),
+            link("c", ago = 2.hours, senderApp = null),
+            link("d", ago = 4.hours, senderApp = "Slack"),
+        )
+        assertEquals(listOf("Slack", "Chrome"), vm.state.value.groups.first { it.id == "recipes" }.sources)
+    }
+
+    @Test
+    fun placeholderCountIncludesInboxLinks() = runTest {
+        val vm = newViewModel(link("a", "recipes"), link("b", null), link("c", "games"))
+        assertEquals("Search 3 saved links", vm.state.value.placeholder)
+    }
+
+    @Test
+    fun searchMatchesEachFieldIgnoringCaseNewestFirst() = runTest {
+        val vm = newViewModel(
+            link("https://x.com/1", "recipes", ago = 4.hours, title = "Needle in title"),
+            link("https://x.com/2", "games", ago = 3.hours, domain = "needle.dev"),
+            link("https://x.com/needle", null, ago = 2.hours),
+            link("https://x.com/4", "dev-reads", ago = 1.hours, note = "a NEEDLE here"),
+            link("https://x.com/5", "dev-reads", ago = 5.hours, title = "Other"),
+        )
+        send(vm, HomeIntent.QueryChanged("needle"))
+        val results = vm.state.value.results!!
+        assertEquals(
+            listOf("https://x.com/4", "https://x.com/needle", "https://x.com/2", "https://x.com/1"),
+            results.map { it.url },
+        )
+        assertEquals(listOf("Dev reads", "Inbox", "Games", "Recipes"), results.map { it.groupLabel })
+        assertEquals('N', results[2].letter)
+        assertEquals("needle.dev", results[2].domain)
+    }
+
+    @Test
+    fun queryIsTrimmedAndWhitespaceOnlyIsNotSearching() = runTest {
+        val vm = newViewModel(link("a", title = "Pasta"))
+        send(vm, HomeIntent.QueryChanged("  pasta "))
+        assertEquals(1, vm.state.value.results?.size)
+        assertEquals("  pasta ", vm.state.value.query)
+        send(vm, HomeIntent.QueryChanged("   "))
+        assertNull(vm.state.value.results)
+    }
+
+    @Test
+    fun queryWithNoHitsGivesEmptyResults() = runTest {
+        val vm = newViewModel(link("a", title = "Pasta"))
+        send(vm, HomeIntent.QueryChanged("zzz"))
+        assertEquals(emptyList(), vm.state.value.results)
+    }
+
+    @Test
+    fun clearingQueryRestoresGroups() = runTest {
+        val vm = newViewModel(link("a", title = "Pasta"))
+        send(vm, HomeIntent.QueryChanged("pasta"))
+        send(vm, HomeIntent.QueryCleared)
+        assertEquals("", vm.state.value.query)
+        assertNull(vm.state.value.results)
+    }
+
+    @Test
+    fun newStoreEmissionUpdatesCountsAndOrder() = runTest {
+        val vm = newViewModel(link("a", "recipes", ago = 1.hours))
+        assertEquals("recipes", vm.state.value.groups.first().id)
+        store.links.value = listOf(link("a", "recipes", ago = 1.hours), link("b", "games"))
+        advanceUntilIdle()
+        assertEquals(listOf("games", "recipes", "dev-reads"), vm.state.value.groups.map { it.id })
+        assertEquals(1, vm.state.value.groups.first().count)
+    }
+
+    @Test
+    fun resumeRecomputesAddedText() = runTest {
+        val vm = newViewModel(link("a"))
+        assertEquals("Added just now", vm.addedFor("recipes"))
+        clock.current = now + 2.hours
+        send(vm, HomeIntent.Resumed)
+        assertEquals("Added 2h ago", vm.addedFor("recipes"))
+    }
+}
