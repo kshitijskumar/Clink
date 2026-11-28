@@ -258,7 +258,7 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
             )
         }
         FlowRow(
-            Modifier.fillMaxWidth().height(18.dp),
+            Modifier.fillMaxWidth().heightIn(min = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             maxLines = 1,
         ) {
