@@ -49,6 +49,15 @@ import clink.shared.generated.resources.ic_check
 import clink.shared.generated.resources.ic_close
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.CollectEffects
+import org.example.clink.core.ui.CardBorder
+import org.example.clink.core.ui.ControlBorder
+import org.example.clink.core.ui.Ink
+import org.example.clink.core.ui.Muted
+import org.example.clink.core.ui.ScreenBg
+import org.example.clink.core.ui.Surface
+import org.example.clink.core.ui.TileBg
+import org.example.clink.core.ui.interFamily
+import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,7 +100,7 @@ fun ShareSheetContent(
     ModalBottomSheet(
         onDismissRequest = { onIntent(ShareSheetIntent.Dismiss) },
         sheetState = sheetState,
-        containerColor = SheetBg,
+        containerColor = ScreenBg,
         scrimColor = Scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         dragHandle = {
