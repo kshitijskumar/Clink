@@ -110,7 +110,7 @@ fun HomeScreen(viewModel: HomeViewModel) {
             LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (results == null) 16.dp else 12.dp),
             ) {
                 if (results == null) {
                     state.inboxCount?.let { count -> item { InboxCard(count, inter) } }
@@ -123,10 +123,14 @@ fun HomeScreen(viewModel: HomeViewModel) {
                             ),
                         )
                     }
-                    items(state.groups.chunked(2)) { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f)) }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            state.groups.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f)) }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 } else if (results.isEmpty()) {
