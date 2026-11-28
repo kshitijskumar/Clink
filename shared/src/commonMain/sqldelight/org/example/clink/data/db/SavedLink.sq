@@ -1,0 +1,22 @@
+CREATE TABLE SavedLinkEntity (
+    url TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    senderApp TEXT,
+    groupId TEXT,
+    note TEXT,
+    savedAtEpochMillis INTEGER NOT NULL
+);
+
+selectByUrl:
+SELECT * FROM SavedLinkEntity WHERE url = ?;
+
+insert:
+INSERT INTO SavedLinkEntity(url, title, domain, senderApp, groupId, note, savedAtEpochMillis)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateByUrl:
+UPDATE SavedLinkEntity
+SET title = :title, domain = :domain, senderApp = :senderApp, groupId = :groupId,
+    note = coalesce(:note, note), savedAtEpochMillis = :savedAtEpochMillis
+WHERE url = :url;
