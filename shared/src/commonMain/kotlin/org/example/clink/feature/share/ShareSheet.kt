@@ -90,13 +90,14 @@ fun ShareSheetContent(state: ShareSheetState, onIntent: (ShareSheetIntent) -> Un
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Header(grotesk) { onIntent(ShareSheetIntent.Dismiss) }
-            LinkCard(state, inter, grotesk)
-            state.alreadySavedIn?.let {
-                Text(
-                    "Already saved in $it",
-                    style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted),
-                    modifier = Modifier.padding(top = (-12).dp),
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LinkCard(state, inter, grotesk)
+                state.alreadySavedIn?.let {
+                    Text(
+                        "Already saved in $it",
+                        style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted),
+                    )
+                }
             }
             GroupPicker(state, inter) { onIntent(ShareSheetIntent.SelectGroup(it)) }
             NoteField(state.note, inter) { onIntent(ShareSheetIntent.NoteChanged(it)) }
