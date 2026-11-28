@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.CollectEffects
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareSheet(
     container: AppContainer,
@@ -56,25 +58,35 @@ fun ShareSheet(
     val viewModel = viewModel { ShareSheetViewModel(content, container.savedLinkStore, container.groups) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+
     CollectEffects(viewModel.effects) { effect ->
         when (effect) {
             is ShareSheetEffect.Saved -> onSaved(effect.message)
-            ShareSheetEffect.Close -> onClose()
+            ShareSheetEffect.Close -> try {
+                if (sheetState.isVisible) sheetState.hide()
+            } finally {
+                onClose()
+            }
         }
     }
 
-    ShareSheetContent(state, viewModel::onIntent)
+    ShareSheetContent(state, sheetState, viewModel::onIntent)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShareSheetContent(state: ShareSheetState, onIntent: (ShareSheetIntent) -> Unit) {
+fun ShareSheetContent(
+    state: ShareSheetState,
+    sheetState: SheetState,
+    onIntent: (ShareSheetIntent) -> Unit,
+) {
     ModalBottomSheet(
         onDismissRequest = { onIntent(ShareSheetIntent.Dismiss) },
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        ),
+        sheetState = sheetState,
         containerColor = SheetBg,
         scrimColor = Scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
