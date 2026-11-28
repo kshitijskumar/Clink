@@ -232,11 +232,25 @@ class HomeViewModelTest {
 
     @Test
     fun clearingQueryRestoresGroups() = runTest {
-        val vm = newViewModel(link("a", title = "Pasta"))
+        val vm = newViewModel(link("a", title = "Pasta"), link("b", null))
+        val before = vm.state.value
         send(vm, HomeIntent.QueryChanged("pasta"))
         send(vm, HomeIntent.QueryCleared)
         assertEquals("", vm.state.value.query)
         assertNull(vm.state.value.results)
+        assertEquals(before.groups, vm.state.value.groups)
+        assertEquals(before.inboxCount, vm.state.value.inboxCount)
+    }
+
+    @Test
+    fun storeEmissionWhileSearchingUpdatesResults() = runTest {
+        val vm = newViewModel(link("a", title = "Pasta"))
+        send(vm, HomeIntent.QueryChanged("pasta"))
+        assertEquals(listOf("a"), vm.state.value.results?.map { it.url })
+        store.links.value = listOf(link("a", title = "Pasta"), link("b", "games", title = "More pasta"))
+        advanceUntilIdle()
+        assertEquals(setOf("a", "b"), vm.state.value.results?.map { it.url }?.toSet())
+        assertEquals("pasta", vm.state.value.query)
     }
 
     @Test
