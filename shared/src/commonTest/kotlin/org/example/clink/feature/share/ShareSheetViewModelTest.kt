@@ -246,6 +246,7 @@ class ShareSheetViewModelTest {
     fun failedLookupIsTreatedAsNewLink() = runTest {
         store.failOnFind = true
         val vm = viewModel()
+        advanceUntilIdle()
         assertNull(vm.state.value.alreadySavedIn)
         assertNull(vm.state.value.selectedGroupId)
 
