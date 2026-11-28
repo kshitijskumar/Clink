@@ -17,7 +17,7 @@ import clink.shared.generated.resources.inter_regular
 import clink.shared.generated.resources.inter_semibold
 import clink.shared.generated.resources.space_grotesk_bold
 
-internal val SheetBg = Color(0xFFF7F5F0)
+internal val SheetBg = Color(0xFFF6F5F1)
 internal val Ink = Color(0xFF16181D)
 internal val Muted = Color(0xFF5B6070)
 internal val Accent = Color(0xFF2F4BDB)
