@@ -149,7 +149,7 @@ private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFam
                 style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Muted),
             )
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 link.title,
                 maxLines = 2,
@@ -177,7 +177,7 @@ private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFam
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "Group",
             style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink),
@@ -234,7 +234,7 @@ private fun NoteField(note: String, inter: FontFamily, onChange: (String) -> Uni
             modifier = Modifier.fillMaxWidth().height(44.dp).clip(shape).background(Surface)
                 .border(1.dp, ControlBorder, shape),
             decorationBox = { inner ->
-                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                     if (note.isEmpty()) {
                         Text(
                             "Why you saved it — e.g. try this Sunday",
