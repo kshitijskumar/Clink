@@ -19,7 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,7 +69,10 @@ fun ShareSheet(
 fun ShareSheetContent(state: ShareSheetState, onIntent: (ShareSheetIntent) -> Unit) {
     ModalBottomSheet(
         onDismissRequest = { onIntent(ShareSheetIntent.Dismiss) },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
         containerColor = SheetBg,
         scrimColor = Scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
