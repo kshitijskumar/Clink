@@ -1,0 +1,312 @@
+package org.example.clink.feature.share
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.SavedLink
+import org.example.clink.data.links.SavedLinkStore
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private data class SaveCall(
+    val url: String,
+    val title: String,
+    val domain: String,
+    val senderApp: String?,
+    val groupId: String?,
+    val note: String?,
+)
+
+private class FakeSavedLinkStore : SavedLinkStore {
+    val links = mutableMapOf<String, SavedLink>()
+    val saveCalls = mutableListOf<SaveCall>()
+    var failOnSave = false
+    var failOnFind = false
+    var saveGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun findByUrl(url: String): SavedLink? {
+        if (failOnFind) throw IllegalStateException("find failed")
+        return links[url]
+    }
+
+    override suspend fun save(
+        url: String,
+        title: String,
+        domain: String,
+        senderApp: String?,
+        groupId: String?,
+        note: String?,
+    ) {
+        saveCalls += SaveCall(url, title, domain, senderApp, groupId, note)
+        saveGate?.await()
+        if (failOnSave) throw IllegalStateException("save failed")
+    }
+
+    fun put(url: String, groupId: String?) {
+        links[url] = SavedLink(url, "t", "d", null, groupId, null, Instant.fromEpochSeconds(0))
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShareSheetViewModelTest {
+    private val store = FakeSavedLinkStore()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(
+        text: String? = "https://example.com/page",
+        subject: String? = null,
+        sender: String? = null,
+    ) = ShareSheetViewModel(SharedContent(text, subject, sender), store, FixedGroups)
+
+    private fun TestScope.effectsOf(vm: ShareSheetViewModel): List<ShareSheetEffect> {
+        advanceUntilIdle()
+        val received = mutableListOf<ShareSheetEffect>()
+        val job = launch { vm.effects.collect { received += it } }
+        advanceUntilIdle()
+        job.cancel()
+        return received
+    }
+
+    @Test
+    fun plainUrlIsFound() = runTest {
+        assertEquals("https://example.com/page", viewModel().state.value.link?.url)
+    }
+
+    @Test
+    fun urlInsideTextIsFound() = runTest {
+        val link = viewModel(text = "Look at this: https://example.com/a great read").state.value.link
+        assertEquals("https://example.com/a", link?.url)
+    }
+
+    @Test
+    fun firstUrlWins() = runTest {
+        val link = viewModel(text = "https://one.com/x and https://two.com/y").state.value.link
+        assertEquals("https://one.com/x", link?.url)
+    }
+
+    @Test
+    fun trailingPunctuationIsTrimmed() = runTest {
+        assertEquals("https://example.com/a", viewModel(text = "see https://example.com/a.").state.value.link?.url)
+        assertEquals("https://example.com/a", viewModel(text = "(https://example.com/a)").state.value.link?.url)
+    }
+
+    @Test
+    fun candidateWithEmptyHostIsSkipped() = runTest {
+        val link = viewModel(text = "https:// then https://real.com/x").state.value.link
+        assertEquals("https://real.com/x", link?.url)
+    }
+
+    @Test
+    fun noLinkDisablesBothSaves() = runTest {
+        listOf("just words", null).forEach { text ->
+            val state = viewModel(text = text).state.value
+            assertNull(state.link)
+            assertFalse(state.canSaveToInbox)
+            assertFalse(state.canSaveToGroup)
+        }
+    }
+
+    @Test
+    fun titleComesFromSubject() = runTest {
+        assertEquals("My Title", viewModel(subject = "  My Title ").state.value.link?.title)
+    }
+
+    @Test
+    fun titleFallsBackToDomainWithoutOrWithBlankSubject() = runTest {
+        assertEquals("example.com", viewModel(subject = null).state.value.link?.title)
+        assertEquals("example.com", viewModel(subject = "   ").state.value.link?.title)
+    }
+
+    @Test
+    fun domainDropsWwwAndLetterIsUppercased() = runTest {
+        val link = viewModel(text = "https://www.example.com/p").state.value.link
+        assertEquals("example.com", link?.domain)
+        assertEquals('E', link?.letter)
+    }
+
+    @Test
+    fun senderIsPassedThrough() = runTest {
+        assertEquals("Chrome", viewModel(sender = "Chrome").state.value.senderAppName)
+        assertNull(viewModel().state.value.senderAppName)
+    }
+
+    @Test
+    fun newLinkHasNoSelectionOrNudge() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertNull(vm.state.value.selectedGroupId)
+        assertNull(vm.state.value.alreadySavedIn)
+    }
+
+    @Test
+    fun primaryButtonFollowsSelection() = runTest {
+        val vm = viewModel()
+        assertFalse(vm.state.value.canSaveToGroup)
+        assertEquals("Save to group", vm.state.value.primaryButtonLabel)
+
+        vm.onIntent(ShareSheetIntent.SelectGroup("recipes"))
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.canSaveToGroup)
+        assertEquals("Save to Recipes", vm.state.value.primaryButtonLabel)
+    }
+
+    @Test
+    fun selectingSecondGroupSwitchesSelection() = runTest {
+        val vm = viewModel()
+        vm.onIntent(ShareSheetIntent.SelectGroup("recipes"))
+        vm.onIntent(ShareSheetIntent.SelectGroup("games"))
+        advanceUntilIdle()
+        assertEquals("games", vm.state.value.selectedGroupId)
+    }
+
+    @Test
+    fun saveToInboxPassesNoGroupAndNote() = runTest {
+        val vm = viewModel(subject = "T", sender = "Chrome")
+        vm.onIntent(ShareSheetIntent.NoteChanged("try Sunday"))
+        vm.onIntent(ShareSheetIntent.SaveToInbox)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(SaveCall("https://example.com/page", "T", "example.com", "Chrome", null, "try Sunday")),
+            store.saveCalls,
+        )
+        val effects = effectsOf(vm)
+        assertEquals(listOf(ShareSheetEffect.Saved("Inbox"), ShareSheetEffect.Close), effects)
+        assertEquals("Saved to Inbox", (effects[0] as ShareSheetEffect.Saved).message)
+    }
+
+    @Test
+    fun saveToGroupPassesGroupAndNote() = runTest {
+        val vm = viewModel()
+        vm.onIntent(ShareSheetIntent.SelectGroup("recipes"))
+        vm.onIntent(ShareSheetIntent.NoteChanged("n"))
+        vm.onIntent(ShareSheetIntent.SaveToGroup)
+        advanceUntilIdle()
+
+        assertEquals("recipes", store.saveCalls.single().groupId)
+        assertEquals("n", store.saveCalls.single().note)
+        val effects = effectsOf(vm)
+        assertEquals(listOf(ShareSheetEffect.Saved("Recipes"), ShareSheetEffect.Close), effects)
+        assertEquals("Saved to Recipes", (effects[0] as ShareSheetEffect.Saved).message)
+    }
+
+    @Test
+    fun alreadySavedInGroupShowsNudgeAndPreselects() = runTest {
+        store.put("https://example.com/page", "recipes")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals("Recipes", vm.state.value.alreadySavedIn)
+        assertEquals("recipes", vm.state.value.selectedGroupId)
+    }
+
+    @Test
+    fun alreadySavedInInboxShowsNudgeWithoutSelection() = runTest {
+        store.put("https://example.com/page", null)
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals("Inbox", vm.state.value.alreadySavedIn)
+        assertNull(vm.state.value.selectedGroupId)
+    }
+
+    @Test
+    fun preselectionDoesNotOverrideUserChoice() = runTest {
+        store.put("https://example.com/page", "recipes")
+        val vm = viewModel()
+        vm.onIntent(ShareSheetIntent.SelectGroup("games"))
+        advanceUntilIdle()
+        assertEquals("games", vm.state.value.selectedGroupId)
+        assertEquals("Recipes", vm.state.value.alreadySavedIn)
+    }
+
+    @Test
+    fun failedLookupIsTreatedAsNewLink() = runTest {
+        store.failOnFind = true
+        val vm = viewModel()
+        assertNull(vm.state.value.alreadySavedIn)
+        assertNull(vm.state.value.selectedGroupId)
+
+        vm.onIntent(ShareSheetIntent.SaveToInbox)
+        advanceUntilIdle()
+        assertEquals(1, store.saveCalls.size)
+        val effects = effectsOf(vm)
+        assertEquals(listOf(ShareSheetEffect.Saved("Inbox"), ShareSheetEffect.Close), effects)
+    }
+
+    @Test
+    fun failedSaveShowsErrorAndReenablesButtons() = runTest {
+        store.failOnSave = true
+        val vm = viewModel()
+        vm.onIntent(ShareSheetIntent.SaveToInbox)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.saveError)
+        assertFalse(vm.state.value.isSaving)
+        assertTrue(vm.state.value.canSaveToInbox)
+        val effects = effectsOf(vm)
+        assertTrue(effects.isEmpty())
+    }
+
+    @Test
+    fun saveInFlightDisablesButtonsAndIgnoresSecondTap() = runTest {
+        store.saveGate = CompletableDeferred()
+        val vm = viewModel()
+
+        vm.onIntent(ShareSheetIntent.SaveToInbox)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.isSaving)
+        assertFalse(vm.state.value.canSaveToInbox)
+        assertFalse(vm.state.value.canSaveToGroup)
+
+        vm.onIntent(ShareSheetIntent.SaveToInbox)
+        advanceUntilIdle()
+        assertEquals(1, store.saveCalls.size)
+
+        store.saveGate!!.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun dismissClosesWithoutSaving() = runTest {
+        val vm = viewModel()
+        vm.onIntent(ShareSheetIntent.Dismiss)
+        advanceUntilIdle()
+
+        val effects = effectsOf(vm)
+        assertEquals(listOf<ShareSheetEffect>(ShareSheetEffect.Close), effects)
+        assertTrue(store.saveCalls.isEmpty())
+    }
+
+    @Test
+    fun saveToGroupWithoutSelectionDoesNothing() = runTest {
+        val vm = viewModel()
+        vm.onIntent(ShareSheetIntent.SaveToGroup)
+        advanceUntilIdle()
+
+        assertTrue(store.saveCalls.isEmpty())
+        assertTrue(effectsOf(vm).isEmpty())
+    }
+}
