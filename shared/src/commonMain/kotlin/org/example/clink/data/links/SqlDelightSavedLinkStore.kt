@@ -1,6 +1,10 @@
 package org.example.clink.data.links
 
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.example.clink.data.db.ClinkDatabase
 import org.example.clink.data.db.SavedLinkEntity
@@ -18,6 +22,9 @@ class SqlDelightSavedLinkStore(
     override suspend fun findByUrl(url: String): SavedLink? = withContext(io) {
         queries.selectByUrl(url).executeAsOneOrNull()?.toSavedLink()
     }
+
+    override fun watchAll(): Flow<List<SavedLink>> =
+        queries.selectAll().asFlow().mapToList(io).map { rows -> rows.map { it.toSavedLink() } }
 
     override suspend fun save(
         url: String,

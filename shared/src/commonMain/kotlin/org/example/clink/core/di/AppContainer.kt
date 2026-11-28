@@ -19,7 +19,7 @@ class AppDispatchers(
 class AppContainer(
     driver: SqlDriver,
     val dispatchers: AppDispatchers = AppDispatchers(),
-    clock: Clock = Clock.System,
+    val clock: Clock = Clock.System,
 ) {
     val groups: List<LinkGroup> = FixedGroups
     val savedLinkStore: SavedLinkStore =

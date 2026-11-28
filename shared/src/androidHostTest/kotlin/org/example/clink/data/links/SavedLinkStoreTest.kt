@@ -2,6 +2,8 @@ package org.example.clink.data.links
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -136,5 +138,50 @@ class SavedLinkStoreTest {
         assertEquals("Two", store.findByUrl("$url?a=2")?.title)
         store.saveLink(url = "$url?a=2", title = "Two again")
         assertEquals("One", store.findByUrl("$url?a=1")?.title)
+    }
+
+    private fun TestScope.collectAll(store: SavedLinkStore): List<List<SavedLink>> {
+        val emissions = mutableListOf<List<SavedLink>>()
+        backgroundScope.launch { store.watchAll().collect { emissions += it } }
+        return emissions
+    }
+
+    @Test
+    fun watchAllEmitsEmptyThenSavedLink() = runTest {
+        val store = newStore(MutableClock(t1))
+        val emissions = collectAll(store)
+        runCurrent()
+        assertEquals(listOf(emptyList()), emissions)
+        store.saveLink()
+        runCurrent()
+        assertEquals(2, emissions.size)
+        assertEquals(listOf(SavedLink(url, "Title", "example.com", "Chrome", "recipes", "note", t1)), emissions.last())
+    }
+
+    @Test
+    fun watchAllReemitsAfterResave() = runTest {
+        val clock = MutableClock(t1)
+        val store = newStore(clock)
+        val emissions = collectAll(store)
+        store.saveLink(groupId = "recipes")
+        runCurrent()
+        clock.current = t2
+        store.saveLink(groupId = "games")
+        runCurrent()
+        val last = emissions.last().single()
+        assertEquals("games", last.groupId)
+        assertEquals(t2, last.savedAt)
+    }
+
+    @Test
+    fun watchAllOrdersNewestFirst() = runTest {
+        val clock = MutableClock(t1)
+        val store = newStore(clock)
+        val emissions = collectAll(store)
+        store.saveLink(url = "$url?a=1")
+        clock.current = t2
+        store.saveLink(url = "$url?a=2")
+        runCurrent()
+        assertEquals(listOf("$url?a=2", "$url?a=1"), emissions.last().map { it.url })
     }
 }

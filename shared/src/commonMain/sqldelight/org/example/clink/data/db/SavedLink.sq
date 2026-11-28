@@ -8,6 +8,9 @@ CREATE TABLE SavedLinkEntity (
     savedAtEpochMillis INTEGER NOT NULL
 );
 
+selectAll:
+SELECT * FROM SavedLinkEntity ORDER BY savedAtEpochMillis DESC;
+
 selectByUrl:
 SELECT * FROM SavedLinkEntity WHERE url = ?;
 
