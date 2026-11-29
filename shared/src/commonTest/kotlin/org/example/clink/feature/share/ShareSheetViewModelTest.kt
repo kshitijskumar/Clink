@@ -37,8 +37,10 @@ private class FakeSavedLinkStore : SavedLinkStore {
     var failOnSave = false
     var failOnFind = false
     var saveGate: CompletableDeferred<Unit>? = null
+    var findGate: CompletableDeferred<Unit>? = null
 
     override suspend fun findByUrl(url: String): SavedLink? {
+        findGate?.await()
         if (failOnFind) throw IllegalStateException("find failed")
         return links[url]
     }
@@ -236,9 +238,16 @@ class ShareSheetViewModelTest {
     @Test
     fun preselectionDoesNotOverrideUserChoice() = runTest {
         store.put("https://example.com/page", "recipes")
+        store.findGate = CompletableDeferred()
         val vm = viewModel()
         vm.onIntent(ShareSheetIntent.SelectGroup("games"))
         advanceUntilIdle()
+        assertEquals("games", vm.state.value.selectedGroupId)
+        assertNull(vm.state.value.alreadySavedIn)
+
+        store.findGate!!.complete(Unit)
+        advanceUntilIdle()
+
         assertEquals("games", vm.state.value.selectedGroupId)
         assertEquals("Recipes", vm.state.value.alreadySavedIn)
     }
