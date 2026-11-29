@@ -1,5 +1,6 @@
 package org.example.clink.data.links
 
+import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
 
 data class SavedLink(
@@ -14,6 +15,8 @@ data class SavedLink(
 
 interface SavedLinkStore {
     suspend fun findByUrl(url: String): SavedLink?
+
+    fun watchAll(): Flow<List<SavedLink>>
 
     suspend fun save(
         url: String,

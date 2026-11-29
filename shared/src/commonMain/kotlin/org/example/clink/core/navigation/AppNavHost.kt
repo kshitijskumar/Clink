@@ -13,6 +13,6 @@ import org.example.clink.feature.home.HomeViewModel
 @Composable
 fun AppNavHost(container: AppContainer) {
     NavHost(rememberNavController(), startDestination = HomeRoute) {
-        composable<HomeRoute> { HomeScreen(viewModel { HomeViewModel() }) }
+        composable<HomeRoute> { HomeScreen(viewModel { HomeViewModel(container.savedLinkStore, container.groups, container.clock) }) }
     }
 }

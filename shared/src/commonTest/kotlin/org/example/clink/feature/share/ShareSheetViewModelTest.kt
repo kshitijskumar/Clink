@@ -3,6 +3,8 @@ package org.example.clink.feature.share
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -38,6 +40,8 @@ private class FakeSavedLinkStore : SavedLinkStore {
     var failOnFind = false
     var saveGate: CompletableDeferred<Unit>? = null
     var findGate: CompletableDeferred<Unit>? = null
+
+    override fun watchAll(): Flow<List<SavedLink>> = emptyFlow()
 
     override suspend fun findByUrl(url: String): SavedLink? {
         findGate?.await()

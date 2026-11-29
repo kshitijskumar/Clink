@@ -1,9 +1,37 @@
 package org.example.clink.feature.home
 
-data class HomeState(val count: Int = 0)
+import androidx.compose.ui.graphics.Color
+
+data class HomeState(
+    val query: String = "",
+    val placeholder: String,
+    val inboxCount: Int?,
+    val groups: List<GroupCard>,
+    val results: List<ResultRow>?,
+)
+
+data class GroupCard(
+    val id: String,
+    val name: String,
+    val letter: Char,
+    val tint: Color,
+    val count: Int,
+    val addedText: String,
+    val sources: List<String>,
+)
+
+data class ResultRow(
+    val url: String,
+    val title: String,
+    val domain: String,
+    val letter: Char,
+    val groupLabel: String,
+)
 
 sealed interface HomeIntent {
-    data object IncrementClicked : HomeIntent
+    data class QueryChanged(val text: String) : HomeIntent
+    data object QueryCleared : HomeIntent
+    data object Resumed : HomeIntent
 }
 
 sealed interface HomeEffect
