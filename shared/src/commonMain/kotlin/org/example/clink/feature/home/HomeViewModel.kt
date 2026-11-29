@@ -18,10 +18,7 @@ class HomeViewModel(
     private val groups: List<LinkGroup>,
     private val clock: Clock,
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(
-    HomeState(
-        library = HomeLibrary.Loading, placeholder = "Search saved links", inboxCount = null,
-        groups = emptyList(), results = null,
-    ),
+    HomeState.DEFAULT,
 ) {
 
     private val GroupTints = mapOf(

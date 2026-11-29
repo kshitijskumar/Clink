@@ -11,7 +11,14 @@ data class HomeState(
     val inboxCount: Int?,
     val groups: List<GroupCard>,
     val results: List<ResultRow>?,
-)
+) {
+    companion object {
+        val DEFAULT = HomeState(
+            library = HomeLibrary.Loading, placeholder = "Search saved links", inboxCount = null,
+            groups = emptyList(), results = null,
+        )
+    }
+}
 
 data class GroupCard(
     val id: String,
