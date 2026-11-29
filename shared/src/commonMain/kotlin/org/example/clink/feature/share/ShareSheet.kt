@@ -44,8 +44,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import clink.shared.generated.resources.Res
+import clink.shared.generated.resources.ic_check
+import clink.shared.generated.resources.ic_close
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.CollectEffects
+import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,7 +143,7 @@ private fun Header(grotesk: FontFamily, onClose: () -> Unit) {
             Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
-            Image(CloseIcon, contentDescription = "Close", modifier = Modifier.size(20.dp))
+            Image(vectorResource(Res.drawable.ic_close), contentDescription = "Close", modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -218,7 +222,7 @@ private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (St
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (selected) Image(CheckIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    if (selected) Image(vectorResource(Res.drawable.ic_check), contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(
                         group.name,
                         style = TextStyle(
