@@ -89,74 +89,77 @@ fun HomeScreen(viewModel: HomeViewModel) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
             HomeLibrary.Empty -> WelcomeContent(inter, grotesk)
-            HomeLibrary.Links -> {
-                Column(
-                    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
-                ) {
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "Clink",
-                                style = TextStyle(
-                                    fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp,
-                                    letterSpacing = (-0.5).sp, color = Ink,
-                                ),
-                            )
-                            PlusButton()
-                        }
-                        SearchField(
-                            query = state.query,
-                            placeholder = state.placeholder,
-                            inter = inter,
-                            onChange = { viewModel.onIntent(HomeIntent.QueryChanged(it)) },
-                            onClear = { viewModel.onIntent(HomeIntent.QueryCleared) },
-                        )
-                    }
-                    val results = state.results
-                    LazyColumn(
-                        Modifier.weight(1f),
-                        contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (results == null) 16.dp else 12.dp),
-                    ) {
-                        if (results == null) {
-                            state.inboxCount?.let { count -> item { InboxCard(count, inter) } }
-                            item {
-                                Text(
-                                    "Groups",
-                                    modifier = Modifier.padding(top = 4.dp),
-                                    style = TextStyle(
-                                        fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink,
-                                    ),
-                                )
+            HomeLibrary.Links -> LinksContent(state, inter, grotesk, viewModel::onIntent)
+        }
+    }
+}
+
+@Composable
+private fun LinksContent(state: HomeState, inter: FontFamily, grotesk: FontFamily, onIntent: (HomeIntent) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
+    ) {
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Clink",
+                    style = TextStyle(
+                        fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp,
+                        letterSpacing = (-0.5).sp, color = Ink,
+                    ),
+                )
+                PlusButton()
+            }
+            SearchField(
+                query = state.query,
+                placeholder = state.placeholder,
+                inter = inter,
+                onChange = { onIntent(HomeIntent.QueryChanged(it)) },
+                onClear = { onIntent(HomeIntent.QueryCleared) },
+            )
+        }
+        val results = state.results
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (results == null) 16.dp else 12.dp),
+        ) {
+            if (results == null) {
+                state.inboxCount?.let { count -> item { InboxCard(count, inter) } }
+                item {
+                    Text(
+                        "Groups",
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = TextStyle(
+                            fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink,
+                        ),
+                    )
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.groups.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f)) }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
-                            item {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    state.groups.chunked(2).forEach { pair ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f)) }
-                                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (results.isEmpty()) {
-                            item {
-                                Text(
-                                    "No links match \"${state.query.trim()}\"",
-                                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                                    textAlign = TextAlign.Center,
-                                    style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Muted),
-                                )
-                            }
-                        } else {
-                            items(results, key = { it.url }) { ResultRowItem(it, inter, grotesk) }
                         }
                     }
                 }
+            } else if (results.isEmpty()) {
+                item {
+                    Text(
+                        "No links match \"${state.query.trim()}\"",
+                        modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Muted),
+                    )
+                }
+            } else {
+                items(results, key = { it.url }) { ResultRowItem(it, inter, grotesk) }
             }
         }
     }
