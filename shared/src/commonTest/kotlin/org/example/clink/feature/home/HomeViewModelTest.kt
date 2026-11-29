@@ -134,6 +134,17 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun emptyGroupsShowNoLinksYet() = runTest {
+        val vm = newViewModel(link("a", groupId = null))
+        val groups = vm.state.value.groups
+        assertEquals(listOf("recipes", "dev-reads", "games"), groups.map { it.id })
+        assertEquals(listOf("Recipes", "Dev reads", "Games"), groups.map { it.name })
+        assertEquals(listOf(0, 0, 0), groups.map { it.count })
+        assertEquals(listOf("No links yet", "No links yet", "No links yet"), groups.map { it.addedText })
+        assertEquals(listOf(emptyList(), emptyList(), emptyList()), groups.map { it.sources })
+    }
+
+    @Test
     fun countsPerGroupAndUnknownGroupCountsAsInbox() = runTest {
         val vm = newViewModel(
             link("a", "recipes"), link("b", "recipes"), link("c", "games"),
