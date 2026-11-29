@@ -144,6 +144,22 @@ class ShareSheetViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.selectedGroupId)
         assertNull(vm.state.value.alreadySavedIn)
+        assertEquals("", vm.state.value.note)
+    }
+
+    @Test
+    fun resaveWithoutNoteSendsEmptyNote() = runTest {
+        store.put("https://example.com/page", "recipes")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals("", vm.state.value.note)
+
+        vm.onIntent(ShareSheetIntent.SaveToGroup)
+        advanceUntilIdle()
+
+        assertEquals(1, store.saveCalls.size)
+        assertEquals("recipes", store.saveCalls.single().groupId)
+        assertEquals("", store.saveCalls.single().note)
     }
 
     @Test
