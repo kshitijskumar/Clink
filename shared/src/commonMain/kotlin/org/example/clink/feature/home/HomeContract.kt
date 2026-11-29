@@ -2,8 +2,11 @@ package org.example.clink.feature.home
 
 import androidx.compose.ui.graphics.Color
 
+enum class HomeLibrary { Loading, Empty, Links }
+
 data class HomeState(
     val query: String = "",
+    val library: HomeLibrary,
     val placeholder: String,
     val inboxCount: Int?,
     val groups: List<GroupCard>,
