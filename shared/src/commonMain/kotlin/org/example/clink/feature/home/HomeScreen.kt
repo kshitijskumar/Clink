@@ -36,11 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -53,7 +48,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
+import clink.shared.generated.resources.ic_chevron_right
 import clink.shared.generated.resources.ic_close
+import clink.shared.generated.resources.ic_inbox
+import clink.shared.generated.resources.ic_plus
+import clink.shared.generated.resources.ic_search
 import org.jetbrains.compose.resources.vectorResource
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
@@ -159,7 +158,7 @@ private fun PlusButton() {
             .clickable {},
         contentAlignment = Alignment.Center,
     ) {
-        Icon(PlusIcon, contentDescription = "New group", tint = Ink, modifier = Modifier.size(20.dp))
+        Icon(vectorResource(Res.drawable.ic_plus), contentDescription = "New group", tint = Color.Unspecified, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -179,7 +178,7 @@ private fun SearchField(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(SearchIcon, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
+        Icon(vectorResource(Res.drawable.ic_search), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp))
         BasicTextField(
             value = query,
             onValueChange = onChange,
@@ -221,7 +220,7 @@ private fun InboxCard(count: Int, inter: FontFamily) {
             Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(InboxTile),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(InboxIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(vectorResource(Res.drawable.ic_inbox), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -233,7 +232,7 @@ private fun InboxCard(count: Int, inter: FontFamily) {
                 style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = InboxSubtitle),
             )
         }
-        Icon(ChevronIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -313,48 +312,5 @@ private fun LetterTile(letter: Char, size: Int, background: Color, textColor: Co
             letter.toString(),
             style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = textColor),
         )
-    }
-}
-
-private fun icon(block: PathBuilder.() -> Unit): ImageVector =
-    ImageVector.Builder(
-        defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
-    ).path(
-        stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
-        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = block,
-    ).build()
-
-private val PlusIcon: ImageVector by lazy {
-    icon {
-        moveTo(12f, 5f); verticalLineToRelative(14f)
-        moveTo(5f, 12f); horizontalLineToRelative(14f)
-    }
-}
-
-private val SearchIcon: ImageVector by lazy {
-    icon {
-        moveTo(18f, 11f)
-        arcToRelative(7f, 7f, 0f, true, true, -14f, 0f)
-        arcToRelative(7f, 7f, 0f, true, true, 14f, 0f)
-        moveTo(20f, 20f); lineToRelative(-3.5f, -3.5f)
-    }
-}
-
-private val InboxIcon: ImageVector by lazy {
-    icon {
-        moveTo(22f, 12f); horizontalLineToRelative(-6f); lineToRelative(-2f, 3f)
-        horizontalLineToRelative(-4f); lineToRelative(-2f, -3f); horizontalLineTo(2f)
-        moveTo(5.5f, 5f); horizontalLineToRelative(13f); lineTo(22f, 12f); verticalLineToRelative(6f)
-        arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
-        horizontalLineTo(4f)
-        arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
-        verticalLineToRelative(-6f)
-        close()
-    }
-}
-
-private val ChevronIcon: ImageVector by lazy {
-    icon {
-        moveTo(9f, 6f); lineToRelative(6f, 6f); lineToRelative(-6f, 6f)
     }
 }
