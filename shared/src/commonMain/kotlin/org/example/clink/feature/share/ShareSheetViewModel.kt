@@ -4,6 +4,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
+import org.example.clink.core.url.domainOf
+import org.example.clink.core.url.firstUrlIn
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
@@ -69,20 +71,9 @@ class ShareSheetViewModel(
     }
 }
 
-private val UrlCandidate = Regex("""(?i)https?://\S+""")
-private const val TrailingPunctuation = ".,;:!?)]}'\""
-
-private fun extractFirstUrl(text: String): Pair<String, String>? =
-    UrlCandidate.findAll(text).firstNotNullOfOrNull { m ->
-        val url = m.value.trimEnd { it in TrailingPunctuation }
-        val host = url.substringAfter("://").substringBefore('/').substringBefore('?')
-            .substringBefore('#').substringAfterLast('@').substringBefore(':')
-        val domain = if (host.startsWith("www.", ignoreCase = true)) host.drop(4) else host
-        if (domain.isBlank()) null else url to domain
-    }
-
 private fun SharedContent.toLinkPreview(): LinkPreview? {
-    val (url, domain) = text?.let(::extractFirstUrl) ?: return null
+    val url = text?.let(::firstUrlIn) ?: return null
+    val domain = domainOf(url) ?: return null
     val title = subject?.trim()?.takeIf { it.isNotEmpty() } ?: domain
     return LinkPreview(url, title, domain, domain.first().uppercaseChar())
 }

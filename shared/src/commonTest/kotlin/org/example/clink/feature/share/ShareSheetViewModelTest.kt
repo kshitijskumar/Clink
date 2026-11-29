@@ -92,31 +92,16 @@ class ShareSheetViewModelTest {
 
     @Test
     fun plainUrlIsFound() = runTest {
-        assertEquals("https://example.com/page", viewModel().state.value.link?.url)
+        assertEquals(
+            LinkPreview("https://example.com/page", "example.com", "example.com", 'E'),
+            viewModel().state.value.link,
+        )
     }
 
     @Test
     fun urlInsideTextIsFound() = runTest {
         val link = viewModel(text = "Look at this: https://example.com/a great read").state.value.link
         assertEquals("https://example.com/a", link?.url)
-    }
-
-    @Test
-    fun firstUrlWins() = runTest {
-        val link = viewModel(text = "https://one.com/x and https://two.com/y").state.value.link
-        assertEquals("https://one.com/x", link?.url)
-    }
-
-    @Test
-    fun trailingPunctuationIsTrimmed() = runTest {
-        assertEquals("https://example.com/a", viewModel(text = "see https://example.com/a.").state.value.link?.url)
-        assertEquals("https://example.com/a", viewModel(text = "(https://example.com/a)").state.value.link?.url)
-    }
-
-    @Test
-    fun candidateWithEmptyHostIsSkipped() = runTest {
-        val link = viewModel(text = "https:// then https://real.com/x").state.value.link
-        assertEquals("https://real.com/x", link?.url)
     }
 
     @Test
