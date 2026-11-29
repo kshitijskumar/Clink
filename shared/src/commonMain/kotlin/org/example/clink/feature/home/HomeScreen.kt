@@ -52,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import clink.shared.generated.resources.Res
+import clink.shared.generated.resources.ic_close
+import org.jetbrains.compose.resources.vectorResource
 import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.CloseIcon
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.Muted
@@ -201,7 +203,7 @@ private fun SearchField(
         )
         if (query.isNotEmpty()) {
             Box(Modifier.size(44.dp).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
-                Icon(CloseIcon, contentDescription = "Clear search", tint = Color.Unspecified)
+                Icon(vectorResource(Res.drawable.ic_close), contentDescription = "Clear search", tint = Color.Unspecified)
             }
         }
     }
