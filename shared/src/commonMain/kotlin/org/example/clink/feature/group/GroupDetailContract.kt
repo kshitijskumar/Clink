@@ -37,6 +37,7 @@ sealed interface GroupDetailIntent {
     data class LinkTapped(val url: String) : GroupDetailIntent
     data class LinkOptionsRequested(val url: String) : GroupDetailIntent
     data object Resumed : GroupDetailIntent
+    data object Paused : GroupDetailIntent
 }
 
 sealed interface GroupDetailEffect {

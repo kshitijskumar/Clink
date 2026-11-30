@@ -341,6 +341,7 @@ class HomeViewModelTest {
     @Test
     fun tappingResultOpensAndMarksRead() = runTest {
         val vm = newViewModel(link("a", title = "Pasta"))
+        send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.ResultTapped("a"))
         assertEquals(listOf("a"), opener.opened)
         assertEquals(listOf("a"), store.markedRead)
@@ -350,6 +351,7 @@ class HomeViewModelTest {
     fun failedOpenSendsEffectAndDoesNotMarkRead() = runTest {
         val vm = newViewModel(link("a"))
         opener.accept = false
+        send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.ResultTapped("a"))
         val effects = mutableListOf<HomeEffect>()
         val job = launch { vm.effects.collect { effects += it } }
@@ -357,5 +359,32 @@ class HomeViewModelTest {
         job.cancel()
         assertEquals(listOf<HomeEffect>(HomeEffect.ShowMessage("Couldn't open this link")), effects)
         assertEquals(emptyList(), store.markedRead)
+    }
+
+    @Test
+    fun tapBeforeResumedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), store.markedRead)
+    }
+
+    @Test
+    fun tapAfterPausedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.Paused)
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+    }
+
+    @Test
+    fun tapAfterPausedThenResumedOpens() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.Paused)
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(listOf("a"), opener.opened)
     }
 }

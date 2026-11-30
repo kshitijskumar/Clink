@@ -24,6 +24,7 @@ class HomeViewModel(
 ) {
 
     private var links: List<SavedLink>? = null
+    private var resumed = false
 
     init {
         viewModelScope.launch { store.watchAll().collect { links = it; refresh() } }
@@ -33,9 +34,14 @@ class HomeViewModel(
         when (intent) {
             is HomeIntent.QueryChanged -> refresh(intent.text)
             HomeIntent.QueryCleared -> refresh("")
-            is HomeIntent.ResultTapped ->
+            is HomeIntent.ResultTapped -> if (resumed) {
                 if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(HomeEffect.ShowMessage(OPEN_FAILED_MESSAGE))
-            HomeIntent.Resumed -> refresh()
+            }
+            HomeIntent.Resumed -> {
+                resumed = true
+                refresh()
+            }
+            HomeIntent.Paused -> resumed = false
         }
     }
 

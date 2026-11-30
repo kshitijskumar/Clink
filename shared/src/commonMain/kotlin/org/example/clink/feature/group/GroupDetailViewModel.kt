@@ -25,6 +25,7 @@ class GroupDetailViewModel(
     initialState(requireNotNull(groups.byId(groupId)) { "Unknown group $groupId" }),
 ) {
     private var links: List<SavedLink>? = null
+    private var resumed = false
 
     init {
         viewModelScope.launch { store.watchAll().collect { links = it; refresh() } }
@@ -33,10 +34,15 @@ class GroupDetailViewModel(
     override suspend fun handleIntent(intent: GroupDetailIntent) {
         when (intent) {
             is GroupDetailIntent.FilterPicked -> refresh(intent.filter)
-            is GroupDetailIntent.LinkTapped ->
+            is GroupDetailIntent.LinkTapped -> if (resumed) {
                 if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+            }
             is GroupDetailIntent.LinkOptionsRequested -> Unit
-            GroupDetailIntent.Resumed -> refresh()
+            GroupDetailIntent.Resumed -> {
+                resumed = true
+                refresh()
+            }
+            GroupDetailIntent.Paused -> resumed = false
         }
     }
 

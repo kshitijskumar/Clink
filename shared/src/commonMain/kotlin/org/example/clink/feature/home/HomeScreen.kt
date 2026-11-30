@@ -48,9 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_bookmark
@@ -90,22 +88,16 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenGroup: (String) -> Unit, showMess
         }
     }
 
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val onIntent: (HomeIntent) -> Unit = { intent ->
-        val doubleTap = intent is HomeIntent.ResultTapped && lifecycle.currentState != Lifecycle.State.RESUMED
-        if (!doubleTap) viewModel.onIntent(intent)
-    }
-
     LifecycleResumeEffect(Unit) {
         viewModel.onIntent(HomeIntent.Resumed)
-        onPauseOrDispose {}
+        onPauseOrDispose { viewModel.onIntent(HomeIntent.Paused) }
     }
 
     Box(Modifier.fillMaxSize().background(ScreenBg)) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
             HomeLibrary.Empty -> WelcomeContent(inter, grotesk)
-            HomeLibrary.Links -> LinksContent(state, inter, grotesk, onOpenGroup, onIntent)
+            HomeLibrary.Links -> LinksContent(state, inter, grotesk, onOpenGroup, viewModel::onIntent)
         }
     }
 }

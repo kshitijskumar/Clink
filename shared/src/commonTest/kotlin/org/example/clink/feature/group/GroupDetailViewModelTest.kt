@@ -211,6 +211,7 @@ class GroupDetailViewModelTest {
     @Test
     fun tappingLinkOpensItMarksReadAndClearsDot() = runTest {
         val vm = newViewModel(link("a"), link("b", ago = 1.hours))
+        send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkTapped("a"))
         assertEquals(listOf("a"), opener.opened)
         assertEquals(listOf("a"), store.markedRead)
@@ -221,6 +222,7 @@ class GroupDetailViewModelTest {
     @Test
     fun openedLinkDropsOutOfUnreadFilter() = runTest {
         val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.FilterPicked(LinkFilter.Unread))
         send(vm, GroupDetailIntent.LinkTapped("a"))
         assertEquals(GroupEmptyState.AllCaughtUp, vm.state.value.empty)
@@ -230,6 +232,7 @@ class GroupDetailViewModelTest {
     fun failedOpenKeepsLinkUnreadAndSendsEffect() = runTest {
         val vm = newViewModel(link("a"))
         opener.accept = false
+        send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkTapped("a"))
         val effects = mutableListOf<GroupDetailEffect>()
         val job = launch { vm.effects.collect { effects += it } }
@@ -247,5 +250,32 @@ class GroupDetailViewModelTest {
         clock.current = now + 2.hours
         send(vm, GroupDetailIntent.Resumed)
         assertEquals("site.com · 2h ago", vm.state.value.rows.single().meta)
+    }
+
+    @Test
+    fun tapBeforeResumedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), store.markedRead)
+    }
+
+    @Test
+    fun tapAfterPausedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.Paused)
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+    }
+
+    @Test
+    fun tapAfterPausedThenResumedOpens() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.Paused)
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(listOf("a"), opener.opened)
     }
 }
