@@ -23,8 +23,6 @@ class GroupDetailViewModel(
 ) : MviViewModel<GroupDetailState, GroupDetailIntent, GroupDetailEffect>(
     initialState(requireNotNull(groups.byId(groupId)) { "Unknown group $groupId" }),
 ) {
-    private val group = requireNotNull(groups.byId(groupId))
-
     private var links: List<SavedLink>? = null
 
     init {
@@ -47,7 +45,8 @@ class GroupDetailViewModel(
     }
 
     private fun derive(all: List<SavedLink>, filter: LinkFilter, now: Instant): GroupDetailState {
-        val mine = all.filter { it.groupId == group.id }.sortedByDescending { it.savedAt }
+        val header = state.value.header
+        val mine = all.filter { it.groupId == header.id }.sortedByDescending { it.savedAt }
         val unread = mine.count { !it.isRead }
         val summary = (if (mine.size == 1) "1 link" else "${mine.size} links") +
             (if (unread > 0) " · $unread unread" else "")
@@ -58,9 +57,7 @@ class GroupDetailViewModel(
             else -> GroupEmptyState.None
         }
         return GroupDetailState(
-            header = GroupHeader(
-                group.id, group.name, group.name.first(), groupTint(group.id), mine.size, unread, summary,
-            ),
+            header = header.copy(linkCount = mine.size, unreadCount = unread, summary = summary),
             filter = filter,
             rows = visible.map { l ->
                 val meta = listOfNotNull(l.domain, l.senderApp?.let { "from $it" }, relativeTime(l.savedAt, now))
