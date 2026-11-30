@@ -38,7 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_back
@@ -74,7 +76,11 @@ fun GroupDetailScreen(viewModel: GroupDetailViewModel, onBack: () -> Unit, showM
         onPauseOrDispose {}
     }
 
-    val onIntent = viewModel::onIntent
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val onIntent: (GroupDetailIntent) -> Unit = { intent ->
+        val doubleTap = intent is GroupDetailIntent.LinkTapped && lifecycle.currentState != Lifecycle.State.RESUMED
+        if (!doubleTap) viewModel.onIntent(intent)
+    }
     val header = state.header
     Column(
         Modifier.fillMaxSize().background(ScreenBg).windowInsetsPadding(WindowInsets.safeDrawing)
