@@ -26,6 +26,10 @@ class SqlDelightSavedLinkStore(
     override fun watchAll(): Flow<List<SavedLink>> =
         queries.selectAll().asFlow().mapToList(io).map { rows -> rows.map { it.toSavedLink() } }
 
+    override suspend fun markRead(url: String) {
+        withContext(io) { queries.markReadByUrl(url) }
+    }
+
     override suspend fun save(
         url: String,
         title: String,
@@ -69,5 +73,6 @@ class SqlDelightSavedLinkStore(
         groupId = groupId,
         note = note,
         savedAt = Instant.fromEpochMilliseconds(savedAtEpochMillis),
+        isRead = isRead,
     )
 }

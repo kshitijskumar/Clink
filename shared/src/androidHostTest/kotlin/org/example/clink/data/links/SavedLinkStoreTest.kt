@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runTest
 import org.example.clink.data.db.ClinkDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -61,7 +63,7 @@ class SavedLinkStoreTest {
         val store = newStore(MutableClock(t1))
         store.saveLink()
         assertEquals(
-            SavedLink(url, "Title", "example.com", "Chrome", "recipes", "note", t1),
+            SavedLink(url, "Title", "example.com", "Chrome", "recipes", "note", t1, isRead = false),
             store.findByUrl(url),
         )
     }
@@ -155,7 +157,7 @@ class SavedLinkStoreTest {
         store.saveLink()
         runCurrent()
         assertEquals(2, emissions.size)
-        assertEquals(listOf(SavedLink(url, "Title", "example.com", "Chrome", "recipes", "note", t1)), emissions.last())
+        assertEquals(listOf(SavedLink(url, "Title", "example.com", "Chrome", "recipes", "note", t1, isRead = false)), emissions.last())
     }
 
     @Test
@@ -183,5 +185,64 @@ class SavedLinkStoreTest {
         store.saveLink(url = "$url?a=2")
         runCurrent()
         assertEquals(listOf("$url?a=2", "$url?a=1"), emissions.last().map { it.url })
+    }
+
+    @Test
+    fun newSaveIsUnread() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.saveLink()
+        assertFalse(store.findByUrl(url)!!.isRead)
+    }
+
+    @Test
+    fun markReadSetsFlagAndWatchAllEmits() = runTest {
+        val store = newStore(MutableClock(t1))
+        val emissions = collectAll(store)
+        store.saveLink()
+        runCurrent()
+        store.markRead(url)
+        runCurrent()
+        assertTrue(emissions.last().single().isRead)
+        assertTrue(store.findByUrl(url)!!.isRead)
+    }
+
+    @Test
+    fun resaveKeepsReadState() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.saveLink()
+        store.markRead(url)
+        store.saveLink(title = "New title", groupId = "games")
+        val found = store.findByUrl(url)!!
+        assertTrue(found.isRead)
+        assertEquals("New title", found.title)
+    }
+
+    @Test
+    fun migrationFromV1KeepsRowsAsUnread() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(
+            null,
+            """CREATE TABLE SavedLinkEntity (
+                url TEXT NOT NULL PRIMARY KEY,
+                title TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                senderApp TEXT,
+                groupId TEXT,
+                note TEXT,
+                savedAtEpochMillis INTEGER NOT NULL
+            )""",
+            0,
+        )
+        driver.execute(
+            null,
+            "INSERT INTO SavedLinkEntity VALUES ('$url', 'Title', 'example.com', 'Chrome', 'recipes', 'note', 1000)",
+            0,
+        )
+        ClinkDatabase.Schema.migrate(driver, 1, 2)
+        val store = SqlDelightSavedLinkStore(ClinkDatabase(driver), MutableClock(t1), StandardTestDispatcher(testScheduler))
+        assertEquals(
+            SavedLink(url, "Title", "example.com", "Chrome", "recipes", "note", t1, isRead = false),
+            store.findByUrl(url),
+        )
     }
 }

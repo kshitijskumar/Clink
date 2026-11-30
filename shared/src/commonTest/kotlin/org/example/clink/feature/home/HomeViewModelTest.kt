@@ -32,10 +32,16 @@ private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
 
     var silent = false
+    val markedRead = mutableListOf<String>()
 
     override fun watchAll(): Flow<List<SavedLink>> = if (silent) emptyFlow() else links
 
     override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
+
+    override suspend fun markRead(url: String) {
+        markedRead += url
+        links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
+    }
 
     override suspend fun save(
         url: String,
@@ -71,7 +77,8 @@ class HomeViewModelTest {
         domain: String = "example.com",
         senderApp: String? = null,
         note: String? = null,
-    ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago)
+        isRead: Boolean = false,
+    ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago, isRead)
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
