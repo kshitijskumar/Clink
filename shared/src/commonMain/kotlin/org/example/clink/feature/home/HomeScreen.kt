@@ -58,6 +58,7 @@ import clink.shared.generated.resources.ic_inbox
 import clink.shared.generated.resources.ic_plus
 import clink.shared.generated.resources.ic_search
 import org.jetbrains.compose.resources.vectorResource
+import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
@@ -67,7 +68,6 @@ import org.example.clink.core.ui.Surface
 import org.example.clink.core.ui.TileBg
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
-import org.example.clink.feature.share.Accent
 
 private val InboxTile = Color(0xFF2A2D35)
 private val InboxSubtitle = Color(0xFFC9CCD4)
