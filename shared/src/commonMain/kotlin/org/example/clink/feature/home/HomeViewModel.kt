@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.url.LinkOpener
+import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupTint
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
@@ -33,7 +34,7 @@ class HomeViewModel(
             is HomeIntent.QueryChanged -> refresh(intent.text)
             HomeIntent.QueryCleared -> refresh("")
             is HomeIntent.ResultTapped ->
-                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(HomeEffect.OpenFailed)
+                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(HomeEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             HomeIntent.Resumed -> refresh()
         }
     }

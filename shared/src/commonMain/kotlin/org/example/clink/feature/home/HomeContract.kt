@@ -46,5 +46,5 @@ sealed interface HomeIntent {
 }
 
 sealed interface HomeEffect {
-    data object OpenFailed : HomeEffect
+    data class ShowMessage(val text: String) : HomeEffect
 }

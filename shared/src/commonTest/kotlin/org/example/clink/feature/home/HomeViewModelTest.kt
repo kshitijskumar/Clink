@@ -355,7 +355,7 @@ class HomeViewModelTest {
         val job = launch { vm.effects.collect { effects += it } }
         advanceUntilIdle()
         job.cancel()
-        assertEquals(listOf<HomeEffect>(HomeEffect.OpenFailed), effects)
+        assertEquals(listOf<HomeEffect>(HomeEffect.ShowMessage("Couldn't open this link")), effects)
         assertEquals(emptyList(), store.markedRead)
     }
 }

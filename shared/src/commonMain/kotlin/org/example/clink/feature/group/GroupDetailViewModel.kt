@@ -3,6 +3,7 @@ package org.example.clink.feature.group
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
+import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupTint
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
@@ -33,7 +34,7 @@ class GroupDetailViewModel(
         when (intent) {
             is GroupDetailIntent.FilterPicked -> refresh(intent.filter)
             is GroupDetailIntent.LinkTapped ->
-                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(GroupDetailEffect.OpenFailed)
+                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             is GroupDetailIntent.LinkOptionsRequested -> Unit
             GroupDetailIntent.Resumed -> refresh()
         }

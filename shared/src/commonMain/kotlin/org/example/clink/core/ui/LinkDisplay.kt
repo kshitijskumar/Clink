@@ -5,6 +5,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
+internal const val OPEN_FAILED_MESSAGE = "Couldn't open this link"
+
 private val GroupTints = mapOf(
     "recipes" to Color(0xFFF6E3CF),
     "dev-reads" to Color(0xFFDDE3FA),

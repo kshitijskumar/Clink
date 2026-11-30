@@ -40,5 +40,5 @@ sealed interface GroupDetailIntent {
 }
 
 sealed interface GroupDetailEffect {
-    data object OpenFailed : GroupDetailEffect
+    data class ShowMessage(val text: String) : GroupDetailEffect
 }

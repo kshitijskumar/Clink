@@ -86,7 +86,7 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenGroup: (String) -> Unit, showMess
 
     CollectEffects(viewModel.effects) {
         when (it) {
-            HomeEffect.OpenFailed -> showMessage("Couldn't open this link")
+            is HomeEffect.ShowMessage -> showMessage(it.text)
         }
     }
 

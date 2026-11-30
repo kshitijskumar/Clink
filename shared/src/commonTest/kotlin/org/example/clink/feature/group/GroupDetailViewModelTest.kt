@@ -235,7 +235,7 @@ class GroupDetailViewModelTest {
         val job = launch { vm.effects.collect { effects += it } }
         advanceUntilIdle()
         job.cancel()
-        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenFailed), effects)
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.ShowMessage("Couldn't open this link")), effects)
         assertEquals(emptyList(), store.markedRead)
         assertTrue(vm.state.value.rows.single().unread)
     }

@@ -71,7 +71,7 @@ fun GroupDetailScreen(viewModel: GroupDetailViewModel, onBack: () -> Unit, showM
 
     CollectEffects(viewModel.effects) {
         when (it) {
-            GroupDetailEffect.OpenFailed -> showMessage("Couldn't open this link")
+            is GroupDetailEffect.ShowMessage -> showMessage(it.text)
         }
     }
 
