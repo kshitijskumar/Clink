@@ -63,6 +63,7 @@ import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
+import org.example.clink.core.ui.LetterTile
 import org.example.clink.core.ui.Muted
 import org.example.clink.core.ui.ScreenBg
 import org.example.clink.core.ui.Surface
@@ -334,7 +335,7 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            LetterTile(card.letter, 36, card.tint, Ink, grotesk)
+            LetterTile(card.letter, 36, 10, 15, card.tint, Ink, grotesk)
             Text(
                 card.count.toString(),
                 style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Muted),
@@ -376,7 +377,7 @@ private fun ResultRowItem(row: ResultRow, inter: FontFamily, grotesk: FontFamily
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        LetterTile(row.letter, 40, TileBg, Muted, grotesk)
+        LetterTile(row.letter, 40, 10, 15, TileBg, Muted, grotesk)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 row.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -387,18 +388,5 @@ private fun ResultRowItem(row: ResultRow, inter: FontFamily, grotesk: FontFamily
                 style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
             )
         }
-    }
-}
-
-@Composable
-private fun LetterTile(letter: Char, size: Int, background: Color, textColor: Color, grotesk: FontFamily) {
-    Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)).background(background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            letter.toString(),
-            style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = textColor),
-        )
     }
 }

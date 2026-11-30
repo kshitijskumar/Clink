@@ -48,6 +48,7 @@ import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
+import org.example.clink.core.ui.LetterTile
 import org.example.clink.core.ui.Muted
 import org.example.clink.core.ui.ScreenBg
 import org.example.clink.core.ui.Surface
@@ -216,20 +217,5 @@ private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, on
         ) {
             Icon(vectorResource(Res.drawable.ic_more_vertical), contentDescription = "Link options", tint = Color.Unspecified)
         }
-    }
-}
-
-@Composable
-private fun LetterTile(
-    letter: Char, size: Int, corner: Int, textSize: Int, background: Color, textColor: Color, grotesk: FontFamily,
-) {
-    Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(corner.dp)).background(background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            letter.toString(),
-            style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = textSize.sp, color = textColor),
-        )
     }
 }
