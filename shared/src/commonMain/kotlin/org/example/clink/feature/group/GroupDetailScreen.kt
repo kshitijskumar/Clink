@@ -54,10 +54,11 @@ import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LetterTile
+import org.example.clink.core.ui.LinkTileBg
 import org.example.clink.core.ui.Muted
 import org.example.clink.core.ui.ScreenBg
 import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.TileBg
+import org.example.clink.core.ui.TileText
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
@@ -195,7 +196,7 @@ private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, on
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LetterTile(row.letter, 56, 10, 18, TileBg, Muted, grotesk)
+            LetterTile(row.letter, 56, 10, 18, LinkTileBg, TileText, grotesk)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (row.unread) {

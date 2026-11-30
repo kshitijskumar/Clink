@@ -70,13 +70,13 @@ import org.example.clink.core.ui.Muted
 import org.example.clink.core.ui.ScreenBg
 import org.example.clink.core.ui.Surface
 import org.example.clink.core.ui.TileBg
+import org.example.clink.core.ui.TileText
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
 
 private val InboxTile = Color(0xFF2A2D35)
 private val InboxSubtitle = Color(0xFFC9CCD4)
 private val ChipBg = Color(0xFFF1EFEA)
-private val ChipText = Color(0xFF4A4F5C)
 
 @Composable
 fun HomeScreen(viewModel: HomeViewModel, onOpenGroup: (String) -> Unit, showMessage: (String) -> Unit) {
@@ -369,7 +369,7 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
                     source, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(ChipBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = ChipText),
+                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = TileText),
                 )
             }
         }
