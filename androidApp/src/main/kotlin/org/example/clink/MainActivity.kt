@@ -1,6 +1,7 @@
 package org.example.clink
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import org.example.clink.core.di.AppContainer
+import org.example.clink.core.url.AndroidLinkOpener
 import org.example.clink.data.db.createAndroidSqlDriver
 
 class MainActivity : ComponentActivity() {
@@ -16,7 +18,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            App((application as ClinkApplication).container)
+            App(
+                (application as ClinkApplication).container,
+                showMessage = { Toast.makeText(applicationContext, it, Toast.LENGTH_SHORT).show() },
+            )
         }
     }
 }
@@ -24,5 +29,6 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun AppAndroidPreview() {
-    App(AppContainer(createAndroidSqlDriver(LocalContext.current)))
+    val context = LocalContext.current
+    App(AppContainer(createAndroidSqlDriver(context), AndroidLinkOpener(context)), showMessage = {})
 }

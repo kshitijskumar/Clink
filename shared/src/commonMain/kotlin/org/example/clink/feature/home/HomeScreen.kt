@@ -58,6 +58,7 @@ import clink.shared.generated.resources.ic_inbox
 import clink.shared.generated.resources.ic_plus
 import clink.shared.generated.resources.ic_search
 import org.jetbrains.compose.resources.vectorResource
+import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
@@ -75,10 +76,16 @@ private val ChipBg = Color(0xFFF1EFEA)
 private val ChipText = Color(0xFF4A4F5C)
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel) {
+fun HomeScreen(viewModel: HomeViewModel, onOpenGroup: (String) -> Unit, showMessage: (String) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val inter = interFamily()
     val grotesk = spaceGroteskFamily()
+
+    CollectEffects(viewModel.effects) {
+        when (it) {
+            HomeEffect.OpenFailed -> showMessage("Couldn't open this link")
+        }
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.onIntent(HomeIntent.Resumed)
@@ -89,13 +96,19 @@ fun HomeScreen(viewModel: HomeViewModel) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
             HomeLibrary.Empty -> WelcomeContent(inter, grotesk)
-            HomeLibrary.Links -> LinksContent(state, inter, grotesk, viewModel::onIntent)
+            HomeLibrary.Links -> LinksContent(state, inter, grotesk, onOpenGroup, viewModel::onIntent)
         }
     }
 }
 
 @Composable
-private fun LinksContent(state: HomeState, inter: FontFamily, grotesk: FontFamily, onIntent: (HomeIntent) -> Unit) {
+private fun LinksContent(
+    state: HomeState,
+    inter: FontFamily,
+    grotesk: FontFamily,
+    onOpenGroup: (String) -> Unit,
+    onIntent: (HomeIntent) -> Unit,
+) {
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
     ) {
@@ -143,7 +156,7 @@ private fun LinksContent(state: HomeState, inter: FontFamily, grotesk: FontFamil
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         state.groups.chunked(2).forEach { pair ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f)) }
+                                pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f), onClick = { onOpenGroup(it.id) }) }
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
@@ -159,7 +172,9 @@ private fun LinksContent(state: HomeState, inter: FontFamily, grotesk: FontFamil
                     )
                 }
             } else {
-                items(results, key = { it.url }) { ResultRowItem(it, inter, grotesk) }
+                items(results, key = { it.url }) {
+                    ResultRowItem(it, inter, grotesk, onClick = { onIntent(HomeIntent.ResultTapped(it.url)) })
+                }
             }
         }
     }
@@ -311,11 +326,11 @@ private fun InboxCard(count: Int, inter: FontFamily) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamily, modifier: Modifier) {
+private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamily, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier.heightIn(min = 124.dp).clip(shape).background(Surface).border(1.dp, CardBorder, shape)
-            .clickable {}.padding(14.dp),
+            .clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
@@ -353,11 +368,11 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
 }
 
 @Composable
-private fun ResultRowItem(row: ResultRow, inter: FontFamily, grotesk: FontFamily) {
+private fun ResultRowItem(row: ResultRow, inter: FontFamily, grotesk: FontFamily, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape)
-            .clickable {}.padding(12.dp),
+            .clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

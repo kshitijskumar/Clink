@@ -41,7 +41,10 @@ data class ResultRow(
 sealed interface HomeIntent {
     data class QueryChanged(val text: String) : HomeIntent
     data object QueryCleared : HomeIntent
+    data class ResultTapped(val url: String) : HomeIntent
     data object Resumed : HomeIntent
 }
 
-sealed interface HomeEffect
+sealed interface HomeEffect {
+    data object OpenFailed : HomeEffect
+}

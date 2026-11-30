@@ -6,8 +6,8 @@ import org.example.clink.core.di.AppContainer
 import org.example.clink.core.navigation.AppNavHost
 
 @Composable
-fun App(container: AppContainer) {
+fun App(container: AppContainer, showMessage: (String) -> Unit) {
     MaterialTheme {
-        AppNavHost(container)
+        AppNavHost(container, showMessage)
     }
 }

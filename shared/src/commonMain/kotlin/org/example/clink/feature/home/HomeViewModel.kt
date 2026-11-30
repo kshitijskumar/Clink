@@ -3,6 +3,7 @@ package org.example.clink.feature.home
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
+import org.example.clink.core.url.LinkOpener
 import org.example.clink.core.ui.groupTint
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
@@ -13,9 +14,10 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 class HomeViewModel(
-    store: SavedLinkStore,
+    private val store: SavedLinkStore,
     private val groups: List<LinkGroup>,
     private val clock: Clock,
+    private val opener: LinkOpener,
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(
     HomeState.DEFAULT,
 ) {
@@ -30,6 +32,8 @@ class HomeViewModel(
         when (intent) {
             is HomeIntent.QueryChanged -> refresh(intent.text)
             HomeIntent.QueryCleared -> refresh("")
+            is HomeIntent.ResultTapped ->
+                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(HomeEffect.OpenFailed)
             HomeIntent.Resumed -> refresh()
         }
     }
