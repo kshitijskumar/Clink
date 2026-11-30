@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -87,7 +90,7 @@ fun GroupDetailScreen(viewModel: GroupDetailViewModel, onBack: () -> Unit, showM
             .padding(horizontal = 20.dp),
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onBack),
+            Modifier.offset(x = (-12).dp).size(44.dp).clip(CircleShape).clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
             Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = Color.Unspecified)
@@ -122,7 +125,7 @@ fun GroupDetailScreen(viewModel: GroupDetailViewModel, onBack: () -> Unit, showM
             GroupEmptyState.None -> LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.rows, key = { it.url }) { LinkRowItem(it, inter, grotesk, onIntent) }
             }
@@ -143,13 +146,13 @@ private fun FilterChip(label: String, selected: Boolean, inter: FontFamily, onCl
         Modifier.defaultMinSize(minHeight = 36.dp).clip(shape)
             .background(if (selected) Ink else Surface)
             .then(if (selected) Modifier else Modifier.border(1.dp, ControlBorder, shape))
-            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = TextStyle(
-                fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                fontFamily = inter, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp,
                 color = if (selected) Color.White else Ink,
             ),
         )
@@ -180,7 +183,7 @@ private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, on
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         Row(
             Modifier.weight(1f)
@@ -189,14 +192,17 @@ private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, on
                     onLongClick = { onIntent(GroupDetailIntent.LinkOptionsRequested(row.url)) },
                 )
                 .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LetterTile(row.letter, 56, 10, 15, TileBg, Muted, grotesk)
+            LetterTile(row.letter, 56, 10, 18, TileBg, Muted, grotesk)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (row.unread) {
-                        Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(Accent))
+                        Box(
+                            Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(Accent)
+                                .semantics { contentDescription = "Unread" },
+                        )
                     }
                     Text(
                         row.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -209,10 +215,10 @@ private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, on
                 )
                 row.note?.let { note ->
                     Text(
-                        "\"$note\"", maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(ScreenBg)
+                        "\u201C$note\u201D", maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(ScreenBg)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Ink),
                     )
                 }
             }
