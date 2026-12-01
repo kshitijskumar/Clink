@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -30,7 +31,9 @@ import kotlin.time.Instant
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
 
-    override fun watchAll(): Flow<List<SavedLink>> = links
+    var silent = false
+
+    override fun watchAll(): Flow<List<SavedLink>> = if (silent) emptyFlow() else links
 
     override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
 
@@ -85,17 +88,60 @@ class HomeViewModelTest {
     private fun HomeViewModel.addedFor(id: String) = state.value.groups.first { it.id == id }.addedText
 
     @Test
-    fun noLinksShowsThreeEmptyGroups() = runTest {
+    fun loadingBeforeFirstEmission() = runTest {
+        store.silent = true
+        val vm = HomeViewModel(store, FixedGroups, clock)
+        advanceUntilIdle()
+        assertEquals(HomeLibrary.Loading, vm.state.value.library)
+    }
+
+    @Test
+    fun resumedBeforeFirstEmissionStaysLoading() = runTest {
+        store.silent = true
+        val vm = HomeViewModel(store, FixedGroups, clock)
+        send(vm, HomeIntent.Resumed)
+        assertEquals(HomeLibrary.Loading, vm.state.value.library)
+    }
+
+    @Test
+    fun noLinksIsEmpty() = runTest {
         val vm = newViewModel()
-        val s = vm.state.value
-        assertEquals(listOf("recipes", "dev-reads", "games"), s.groups.map { it.id })
-        assertEquals(listOf("Recipes", "Dev reads", "Games"), s.groups.map { it.name })
-        assertEquals(listOf(0, 0, 0), s.groups.map { it.count })
-        assertEquals(listOf("No links yet", "No links yet", "No links yet"), s.groups.map { it.addedText })
-        assertEquals(listOf(emptyList(), emptyList(), emptyList()), s.groups.map { it.sources })
-        assertNull(s.inboxCount)
-        assertEquals("Search saved links", s.placeholder)
-        assertNull(s.results)
+        assertEquals(HomeLibrary.Empty, vm.state.value.library)
+    }
+
+    @Test
+    fun oneLinkIsLinks() = runTest {
+        val vm = newViewModel(link("a"))
+        assertEquals(HomeLibrary.Links, vm.state.value.library)
+    }
+
+    @Test
+    fun firstSaveSwitchesEmptyToLinksLive() = runTest {
+        val vm = newViewModel()
+        assertEquals(HomeLibrary.Empty, vm.state.value.library)
+        store.links.value = listOf(link("a"))
+        advanceUntilIdle()
+        assertEquals(HomeLibrary.Links, vm.state.value.library)
+    }
+
+    @Test
+    fun removingAllLinksSwitchesBackToEmpty() = runTest {
+        val vm = newViewModel(link("a"))
+        assertEquals(HomeLibrary.Links, vm.state.value.library)
+        store.links.value = emptyList()
+        advanceUntilIdle()
+        assertEquals(HomeLibrary.Empty, vm.state.value.library)
+    }
+
+    @Test
+    fun emptyGroupsShowNoLinksYet() = runTest {
+        val vm = newViewModel(link("a", groupId = null))
+        val groups = vm.state.value.groups
+        assertEquals(listOf("recipes", "dev-reads", "games"), groups.map { it.id })
+        assertEquals(listOf("Recipes", "Dev reads", "Games"), groups.map { it.name })
+        assertEquals(listOf(0, 0, 0), groups.map { it.count })
+        assertEquals(listOf("No links yet", "No links yet", "No links yet"), groups.map { it.addedText })
+        assertEquals(listOf(emptyList(), emptyList(), emptyList()), groups.map { it.sources })
     }
 
     @Test
@@ -139,7 +185,7 @@ class HomeViewModelTest {
 
     @Test
     fun letterAndTintPerGroup() = runTest {
-        val vm = newViewModel()
+        val vm = newViewModel(link("a"))
         val byId = vm.state.value.groups.associateBy { it.id }
         assertEquals('R', byId.getValue("recipes").letter)
         assertEquals('D', byId.getValue("dev-reads").letter)

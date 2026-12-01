@@ -18,7 +18,7 @@ class HomeViewModel(
     private val groups: List<LinkGroup>,
     private val clock: Clock,
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(
-    HomeState(placeholder = "Search saved links", inboxCount = null, groups = emptyList(), results = null),
+    HomeState.DEFAULT,
 ) {
 
     private val GroupTints = mapOf(
@@ -27,22 +27,24 @@ class HomeViewModel(
         "games" to Color(0xFFD5EEE7),
     )
 
-    private var links: List<SavedLink> = emptyList()
+    private var links: List<SavedLink>? = null
 
     init {
-        refresh()
         viewModelScope.launch { store.watchAll().collect { links = it; refresh() } }
     }
 
     override suspend fun handleIntent(intent: HomeIntent) {
         when (intent) {
-            is HomeIntent.QueryChanged -> setState { deriveState(links, intent.text, clock.now()) }
-            HomeIntent.QueryCleared -> setState { deriveState(links, "", clock.now()) }
+            is HomeIntent.QueryChanged -> refresh(intent.text)
+            HomeIntent.QueryCleared -> refresh("")
             HomeIntent.Resumed -> refresh()
         }
     }
 
-    private fun refresh() = setState { deriveState(links, query, clock.now()) }
+    private fun refresh(query: String = state.value.query) {
+        val all = links ?: return
+        setState { deriveState(all, query, clock.now()) }
+    }
 
     private fun letterOf(domain: String): Char = domain.firstOrNull()?.uppercaseChar() ?: '?'
 
@@ -62,6 +64,7 @@ class HomeViewModel(
             .map { l -> ResultRow(l.url, l.title, l.domain, letterOf(l.domain), l.groupId?.let(known::get)?.name ?: "Inbox") }
 
         return HomeState(
+            library = if (all.isEmpty()) HomeLibrary.Empty else HomeLibrary.Links,
             query = query,
             placeholder = if (links.isEmpty()) "Search saved links" else "Search ${links.size} saved links",
             inboxCount = inbox.takeIf { it > 0 },

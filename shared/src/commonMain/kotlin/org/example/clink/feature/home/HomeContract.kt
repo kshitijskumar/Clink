@@ -2,13 +2,23 @@ package org.example.clink.feature.home
 
 import androidx.compose.ui.graphics.Color
 
+enum class HomeLibrary { Loading, Empty, Links }
+
 data class HomeState(
     val query: String = "",
+    val library: HomeLibrary,
     val placeholder: String,
     val inboxCount: Int?,
     val groups: List<GroupCard>,
     val results: List<ResultRow>?,
-)
+) {
+    companion object {
+        val DEFAULT = HomeState(
+            library = HomeLibrary.Loading, placeholder = "Search saved links", inboxCount = null,
+            groups = emptyList(), results = null,
+        )
+    }
+}
 
 data class GroupCard(
     val id: String,
