@@ -32,6 +32,7 @@ class LinkOptionsViewModel(
                     }
                     return@collect
                 }
+                if (closing) return@collect
                 setState {
                     copy(
                         loaded = true,

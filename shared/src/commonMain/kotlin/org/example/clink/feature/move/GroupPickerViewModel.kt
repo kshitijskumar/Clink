@@ -33,6 +33,7 @@ class GroupPickerViewModel(
                     }
                     return@collect
                 }
+                if (closing) return@collect
                 val first = !state.value.loaded
                 all = links
                 current = link.groupId?.takeIf { groups.byId(it) != null }
