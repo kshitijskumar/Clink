@@ -195,22 +195,82 @@ class SavedLinkStoreTest {
     }
 
     @Test
-    fun markReadSetsFlagAndWatchAllEmits() = runTest {
+    fun setReadTrueSetsFlagAndWatchAllEmits() = runTest {
         val store = newStore(MutableClock(t1))
         val emissions = collectAll(store)
         store.saveLink()
         runCurrent()
-        store.markRead(url)
+        store.setRead(url, true)
         runCurrent()
         assertTrue(emissions.last().single().isRead)
         assertTrue(store.findByUrl(url)!!.isRead)
     }
 
     @Test
+    fun setReadFalseClearsFlagAndWatchAllEmits() = runTest {
+        val store = newStore(MutableClock(t1))
+        val emissions = collectAll(store)
+        store.saveLink()
+        store.setRead(url, true)
+        runCurrent()
+        store.setRead(url, false)
+        runCurrent()
+        assertFalse(emissions.last().single().isRead)
+        assertFalse(store.findByUrl(url)!!.isRead)
+    }
+
+    @Test
+    fun moveChangesOnlyGroupAndEmits() = runTest {
+        val store = newStore(MutableClock(t1))
+        val emissions = collectAll(store)
+        store.saveLink(groupId = "recipes", note = "keep me")
+        store.setRead(url, true)
+        runCurrent()
+        val before = store.findByUrl(url)!!
+        store.move(url, "games")
+        runCurrent()
+        val after = store.findByUrl(url)!!
+        assertEquals(before.copy(groupId = "games"), after)
+        assertEquals("games", emissions.last().single().groupId)
+    }
+
+    @Test
+    fun moveToNullClearsGroup() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.saveLink(groupId = "recipes")
+        store.move(url, null)
+        assertNull(store.findByUrl(url)!!.groupId)
+    }
+
+    @Test
+    fun deleteRemovesRowAndEmits() = runTest {
+        val store = newStore(MutableClock(t1))
+        val emissions = collectAll(store)
+        store.saveLink()
+        runCurrent()
+        store.delete(url)
+        runCurrent()
+        assertTrue(emissions.last().isEmpty())
+        assertNull(store.findByUrl(url))
+    }
+
+    @Test
+    fun writesOnUnknownUrlAreNoOps() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.saveLink()
+        val before = store.findByUrl(url)
+        store.setRead("https://nope", true)
+        store.move("https://nope", "games")
+        store.delete("https://nope")
+        assertEquals(before, store.findByUrl(url))
+        assertNull(store.findByUrl("https://nope"))
+    }
+
+    @Test
     fun resaveKeepsReadState() = runTest {
         val store = newStore(MutableClock(t1))
         store.saveLink()
-        store.markRead(url)
+        store.setRead(url, true)
         store.saveLink(title = "New title", groupId = "games")
         val found = store.findByUrl(url)!!
         assertTrue(found.isRead)

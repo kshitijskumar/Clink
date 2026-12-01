@@ -5,7 +5,7 @@ data class LinkDetailState(
     val letter: Char = ' ',
     val title: String = "",
     val url: String,
-    val groupName: String? = null,
+    val groupName: String = "",
     val sourceApp: String? = null,
     val savedText: String = "",
     val read: Boolean = false,
@@ -16,6 +16,8 @@ sealed interface LinkDetailIntent {
     data object OpenTapped : LinkDetailIntent
     data object CopyTapped : LinkDetailIntent
     data object ShareTapped : LinkDetailIntent
+    data object GroupTapped : LinkDetailIntent
+    data object DeleteTapped : LinkDetailIntent
     data class NoteChanged(val text: String) : LinkDetailIntent
     data object Resumed : LinkDetailIntent
     data object ScreenLeft : LinkDetailIntent
@@ -24,4 +26,5 @@ sealed interface LinkDetailIntent {
 sealed interface LinkDetailEffect {
     data class ShowMessage(val text: String) : LinkDetailEffect
     data object Close : LinkDetailEffect
+    data object OpenGroupPicker : LinkDetailEffect
 }

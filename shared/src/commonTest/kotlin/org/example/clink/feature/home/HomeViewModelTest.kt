@@ -34,15 +34,27 @@ private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
 
     var silent = false
-    val markedRead = mutableListOf<String>()
+    val readCalls = mutableListOf<Pair<String, Boolean>>()
+    val moveCalls = mutableListOf<Pair<String, String?>>()
+    val deleteCalls = mutableListOf<String>()
 
     override fun watchAll(): Flow<List<SavedLink>> = if (silent) emptyFlow() else links
 
     override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
 
-    override suspend fun markRead(url: String) {
-        markedRead += url
-        links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
+    override suspend fun setRead(url: String, read: Boolean) {
+        readCalls += url to read
+        links.value = links.value.map { if (it.url == url) it.copy(isRead = read) else it }
+    }
+
+    override suspend fun move(url: String, groupId: String?) {
+        moveCalls += url to groupId
+        links.value = links.value.map { if (it.url == url) it.copy(groupId = groupId) else it }
+    }
+
+    override suspend fun delete(url: String) {
+        deleteCalls += url
+        links.value = links.value.filterNot { it.url == url }
     }
 
     override suspend fun setNote(url: String, note: String?) = error("not used")
@@ -350,7 +362,7 @@ class HomeViewModelTest {
         send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.ResultTapped("a"))
         assertEquals(listOf("a"), actions.opened)
-        assertEquals(listOf("a"), store.markedRead)
+        assertEquals(listOf("a" to true), store.readCalls)
     }
 
     @Test
@@ -364,7 +376,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
         job.cancel()
         assertEquals(listOf<HomeEffect>(HomeEffect.ShowMessage("Couldn't open this link")), effects)
-        assertEquals(emptyList(), store.markedRead)
+        assertEquals(emptyList(), store.readCalls)
     }
 
     @Test
@@ -372,7 +384,7 @@ class HomeViewModelTest {
         val vm = newViewModel(link("a"))
         send(vm, HomeIntent.ResultTapped("a"))
         assertEquals(emptyList(), actions.opened)
-        assertEquals(emptyList(), store.markedRead)
+        assertEquals(emptyList(), store.readCalls)
     }
 
     @Test

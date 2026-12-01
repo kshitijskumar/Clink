@@ -35,9 +35,9 @@ class GroupDetailViewModel(
         when (intent) {
             is GroupDetailIntent.FilterPicked -> refresh(intent.filter)
             is GroupDetailIntent.LinkTapped -> if (resumed) {
-                if (actions.open(intent.url)) store.markRead(intent.url) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+                if (actions.open(intent.url)) store.setRead(intent.url, true) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
-            is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkDetails(intent.url))
+            is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkOptions(intent.url))
             GroupDetailIntent.Resumed -> {
                 resumed = true
                 refresh()

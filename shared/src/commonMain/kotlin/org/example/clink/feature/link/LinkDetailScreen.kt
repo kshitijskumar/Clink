@@ -26,10 +26,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -41,6 +47,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_back
+import clink.shared.generated.resources.ic_chevron_right
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
@@ -56,12 +63,15 @@ import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
 
 private val RowDivider = Color(0xFFECEAE4)
+private val DeleteRed = Color(0xFFB42318)
 
 @Composable
 fun LinkDetailScreen(
     viewModel: LinkDetailViewModel,
+    focusNote: Boolean,
     onBack: () -> Unit,
     onClose: () -> Unit,
+    onOpenGroupPicker: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -72,12 +82,22 @@ fun LinkDetailScreen(
         when (it) {
             is LinkDetailEffect.ShowMessage -> showMessage(it.text)
             LinkDetailEffect.Close -> onClose()
+            LinkDetailEffect.OpenGroupPicker -> onOpenGroupPicker()
         }
     }
 
     LifecycleResumeEffect(Unit) {
         viewModel.onIntent(LinkDetailIntent.Resumed)
         onPauseOrDispose { viewModel.onIntent(LinkDetailIntent.ScreenLeft) }
+    }
+
+    val noteFocus = remember { FocusRequester() }
+    var focusRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loaded) {
+        if (focusNote && state.loaded && !focusRequested) {
+            focusRequested = true
+            noteFocus.requestFocus()
+        }
     }
 
     val onIntent = viewModel::onIntent
@@ -124,8 +144,10 @@ fun LinkDetailScreen(
             }
             val cardShape = RoundedCornerShape(14.dp)
             Column(Modifier.fillMaxWidth().clip(cardShape).background(Surface).border(1.dp, CardBorder, cardShape)) {
-                // TODO(flow 3, 3b): open move sheet
-                state.groupName?.let { InfoRow("Group", it, 48, true, inter, bold = true) }
+                InfoRow(
+                    "Group", state.groupName, 48, true, inter, bold = true,
+                    onClick = { onIntent(LinkDetailIntent.GroupTapped) },
+                )
                 state.sourceApp?.let { InfoRow("Shared from", it, 44, true, inter) }
                 InfoRow("Saved", state.savedText, 44, false, inter)
             }
@@ -135,7 +157,7 @@ fun LinkDetailScreen(
                 BasicTextField(
                     value = state.note,
                     onValueChange = { onIntent(LinkDetailIntent.NoteChanged(it)) },
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 66.dp).clip(noteShape)
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 66.dp).focusRequester(noteFocus).clip(noteShape)
                         .background(Surface).border(1.dp, ControlBorder, noteShape)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     minLines = 2,
@@ -144,39 +166,48 @@ fun LinkDetailScreen(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.offset(x = (-10).dp)) {
-                // TODO(flow 3, 3c): Delete link with undo
                 TextAction("Copy link", inter) { onIntent(LinkDetailIntent.CopyTapped) }
                 TextAction("Share", inter) { onIntent(LinkDetailIntent.ShareTapped) }
+                TextAction("Delete link", inter, DeleteRed) { onIntent(LinkDetailIntent.DeleteTapped) }
             }
         }
     }
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, height: Int, divider: Boolean, inter: FontFamily, bold: Boolean = false) {
+private fun InfoRow(
+    label: String, value: String, height: Int, divider: Boolean, inter: FontFamily, bold: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
-        Modifier.fillMaxWidth().height(height.dp).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(height.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(label, style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Muted))
-        Text(
-            value,
-            style = TextStyle(
-                fontFamily = inter, fontSize = 14.sp, color = Ink,
-                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                value,
+                style = TextStyle(
+                    fontFamily = inter, fontSize = 14.sp, color = Ink,
+                    fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+            )
+            if (onClick != null) {
+                Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp))
+            }
+        }
     }
     if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
 }
 
 @Composable
-private fun TextAction(label: String, inter: FontFamily, onClick: () -> Unit) {
+private fun TextAction(label: String, inter: FontFamily, color: Color = Ink, onClick: () -> Unit) {
     Box(
         Modifier.height(44.dp).clickable(onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink))
+        Text(label, style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = color))
     }
 }

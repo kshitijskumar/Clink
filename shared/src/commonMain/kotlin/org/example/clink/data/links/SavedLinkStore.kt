@@ -19,7 +19,14 @@ interface SavedLinkStore {
 
     fun watchAll(): Flow<List<SavedLink>>
 
-    suspend fun markRead(url: String)
+    /** Unknown url: no-op. */
+    suspend fun setRead(url: String, read: Boolean)
+
+    /** Changes only groupId; null = Inbox. Unknown url: no-op. */
+    suspend fun move(url: String, groupId: String?)
+
+    /** Hard delete. Unknown url: no-op. */
+    suspend fun delete(url: String)
 
     /** Writes the note as given; empty or blank is stored as null. Unknown url: no-op. */
     suspend fun setNote(url: String, note: String?)

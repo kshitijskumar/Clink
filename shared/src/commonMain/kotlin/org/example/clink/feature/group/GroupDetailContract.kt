@@ -42,5 +42,5 @@ sealed interface GroupDetailIntent {
 
 sealed interface GroupDetailEffect {
     data class ShowMessage(val text: String) : GroupDetailEffect
-    data class OpenLinkDetails(val url: String) : GroupDetailEffect
+    data class OpenLinkOptions(val url: String) : GroupDetailEffect
 }

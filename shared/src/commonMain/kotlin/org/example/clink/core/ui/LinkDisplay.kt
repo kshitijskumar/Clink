@@ -13,6 +13,10 @@ import kotlin.time.Instant
 
 internal const val OPEN_FAILED_MESSAGE = "Couldn't open this link"
 internal const val LINK_COPIED_MESSAGE = "Link copied"
+internal const val LINK_DELETED_MESSAGE = "Link deleted"
+internal const val INBOX_NAME = "Inbox"
+
+internal fun movedMessage(name: String) = "Moved to $name"
 
 private val SavedDateFormat = LocalDate.Format {
     day(Padding.NONE)

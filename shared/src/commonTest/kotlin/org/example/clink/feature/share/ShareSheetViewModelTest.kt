@@ -43,7 +43,11 @@ private class FakeSavedLinkStore : SavedLinkStore {
 
     override fun watchAll(): Flow<List<SavedLink>> = emptyFlow()
 
-    override suspend fun markRead(url: String) = error("not used")
+    override suspend fun setRead(url: String, read: Boolean) = error("not used")
+
+    override suspend fun move(url: String, groupId: String?) = error("not used")
+
+    override suspend fun delete(url: String) = error("not used")
 
     override suspend fun findByUrl(url: String): SavedLink? {
         findGate?.await()
