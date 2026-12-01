@@ -19,8 +19,8 @@ class IosLinkActions(private val presenter: () -> UIViewController) : LinkAction
     }
 
     override fun share(url: String, title: String) {
-        val nsUrl = NSURL.URLWithString(url) ?: return
-        val vc = UIActivityViewController(listOf(nsUrl), null)
+        val item: Any = NSURL.URLWithString(url) ?: url
+        val vc = UIActivityViewController(listOf(item), null)
         val host = presenter()
         vc.popoverPresentationController?.let {
             it.sourceView = host.view
