@@ -177,15 +177,15 @@ private fun ColumnScope.EmptyMessage(title: String, body: String, inter: FontFam
 private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, onIntent: (GroupDetailIntent) -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape),
+        Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape)
+            .combinedClickable(
+                onClick = { onIntent(GroupDetailIntent.LinkTapped(row.url)) },
+                onLongClick = { onIntent(GroupDetailIntent.LinkOptionsRequested(row.url)) },
+            ),
         verticalAlignment = Alignment.Top,
     ) {
         Row(
             Modifier.weight(1f)
-                .combinedClickable(
-                    onClick = { onIntent(GroupDetailIntent.LinkTapped(row.url)) },
-                    onLongClick = { onIntent(GroupDetailIntent.LinkOptionsRequested(row.url)) },
-                )
                 .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
