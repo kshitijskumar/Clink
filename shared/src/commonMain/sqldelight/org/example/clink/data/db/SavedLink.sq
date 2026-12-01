@@ -5,7 +5,8 @@ CREATE TABLE SavedLinkEntity (
     senderApp TEXT,
     groupId TEXT,
     note TEXT,
-    savedAtEpochMillis INTEGER NOT NULL
+    savedAtEpochMillis INTEGER NOT NULL,
+    isRead INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
 selectAll:
@@ -23,3 +24,6 @@ UPDATE SavedLinkEntity
 SET title = :title, domain = :domain, senderApp = :senderApp, groupId = :groupId,
     note = coalesce(:note, note), savedAtEpochMillis = :savedAtEpochMillis
 WHERE url = :url;
+
+markReadByUrl:
+UPDATE SavedLinkEntity SET isRead = 1 WHERE url = ?;

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.example.clink.core.url.LinkOpener
 import org.example.clink.data.links.FixedGroups
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
@@ -32,10 +34,16 @@ private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
 
     var silent = false
+    val markedRead = mutableListOf<String>()
 
     override fun watchAll(): Flow<List<SavedLink>> = if (silent) emptyFlow() else links
 
     override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
+
+    override suspend fun markRead(url: String) {
+        markedRead += url
+        links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
+    }
 
     override suspend fun save(
         url: String,
@@ -47,6 +55,16 @@ private class FakeSavedLinkStore : SavedLinkStore {
     ) = error("not used")
 }
 
+private class FakeLinkOpener : LinkOpener {
+    var accept = true
+    val opened = mutableListOf<String>()
+
+    override suspend fun open(url: String): Boolean {
+        opened += url
+        return accept
+    }
+}
+
 private class MutableClock(var current: Instant) : Clock {
     override fun now(): Instant = current
 }
@@ -56,6 +74,7 @@ class HomeViewModelTest {
     private val now = Instant.fromEpochMilliseconds(1_000_000_000_000)
     private val clock = MutableClock(now)
     private val store = FakeSavedLinkStore()
+    private val opener = FakeLinkOpener()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -71,11 +90,12 @@ class HomeViewModelTest {
         domain: String = "example.com",
         senderApp: String? = null,
         note: String? = null,
-    ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago)
+        isRead: Boolean = false,
+    ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago, isRead)
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
-        val vm = HomeViewModel(store, FixedGroups, clock)
+        val vm = HomeViewModel(store, FixedGroups, clock, opener)
         advanceUntilIdle()
         return vm
     }
@@ -90,7 +110,7 @@ class HomeViewModelTest {
     @Test
     fun loadingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, FixedGroups, clock)
+        val vm = HomeViewModel(store, FixedGroups, clock, opener)
         advanceUntilIdle()
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -98,7 +118,7 @@ class HomeViewModelTest {
     @Test
     fun resumedBeforeFirstEmissionStaysLoading() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, FixedGroups, clock)
+        val vm = HomeViewModel(store, FixedGroups, clock, opener)
         send(vm, HomeIntent.Resumed)
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -216,7 +236,7 @@ class HomeViewModelTest {
         )
         for ((ago, expected) in cases) {
             store.links.value = listOf(link("a", ago = ago))
-            val vm = HomeViewModel(store, FixedGroups, clock)
+            val vm = HomeViewModel(store, FixedGroups, clock, opener)
             advanceUntilIdle()
             assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
         }
@@ -316,5 +336,55 @@ class HomeViewModelTest {
         clock.current = now + 2.hours
         send(vm, HomeIntent.Resumed)
         assertEquals("Added 2h ago", vm.addedFor("recipes"))
+    }
+
+    @Test
+    fun tappingResultOpensAndMarksRead() = runTest {
+        val vm = newViewModel(link("a", title = "Pasta"))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(listOf("a"), opener.opened)
+        assertEquals(listOf("a"), store.markedRead)
+    }
+
+    @Test
+    fun failedOpenSendsEffectAndDoesNotMarkRead() = runTest {
+        val vm = newViewModel(link("a"))
+        opener.accept = false
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.ResultTapped("a"))
+        val effects = mutableListOf<HomeEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<HomeEffect>(HomeEffect.ShowMessage("Couldn't open this link")), effects)
+        assertEquals(emptyList(), store.markedRead)
+    }
+
+    @Test
+    fun tapBeforeResumedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), store.markedRead)
+    }
+
+    @Test
+    fun tapAfterPausedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.Paused)
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+    }
+
+    @Test
+    fun tapAfterPausedThenResumedOpens() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.Paused)
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.ResultTapped("a"))
+        assertEquals(listOf("a"), opener.opened)
     }
 }

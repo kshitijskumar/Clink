@@ -49,6 +49,7 @@ import clink.shared.generated.resources.ic_check
 import clink.shared.generated.resources.ic_close
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.CollectEffects
+import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink

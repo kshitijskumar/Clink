@@ -11,12 +11,15 @@ data class SavedLink(
     val groupId: String?,
     val note: String?,
     val savedAt: Instant,
+    val isRead: Boolean,
 )
 
 interface SavedLinkStore {
     suspend fun findByUrl(url: String): SavedLink?
 
     fun watchAll(): Flow<List<SavedLink>>
+
+    suspend fun markRead(url: String)
 
     suspend fun save(
         url: String,

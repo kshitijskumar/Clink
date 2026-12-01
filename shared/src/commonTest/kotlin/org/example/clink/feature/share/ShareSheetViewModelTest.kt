@@ -43,6 +43,8 @@ private class FakeSavedLinkStore : SavedLinkStore {
 
     override fun watchAll(): Flow<List<SavedLink>> = emptyFlow()
 
+    override suspend fun markRead(url: String) = error("not used")
+
     override suspend fun findByUrl(url: String): SavedLink? {
         findGate?.await()
         if (failOnFind) throw IllegalStateException("find failed")
@@ -63,7 +65,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
     }
 
     fun put(url: String, groupId: String?) {
-        links[url] = SavedLink(url, "t", "d", null, groupId, null, Instant.fromEpochSeconds(0))
+        links[url] = SavedLink(url, "t", "d", null, groupId, null, Instant.fromEpochSeconds(0), isRead = false)
     }
 }
 

@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.SqlDriver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import org.example.clink.core.url.LinkOpener
 import org.example.clink.data.db.ClinkDatabase
 import org.example.clink.data.links.FixedGroups
 import org.example.clink.data.links.LinkGroup
@@ -18,6 +19,7 @@ class AppDispatchers(
 
 class AppContainer(
     driver: SqlDriver,
+    val linkOpener: LinkOpener,
     val dispatchers: AppDispatchers = AppDispatchers(),
     val clock: Clock = Clock.System,
 ) {

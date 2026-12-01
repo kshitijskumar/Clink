@@ -1,33 +1,30 @@
 package org.example.clink.feature.home
 
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
-import org.example.clink.core.ui.TileBg
+import org.example.clink.core.url.LinkOpener
+import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
+import org.example.clink.core.ui.groupTint
+import org.example.clink.core.ui.letterOf
+import org.example.clink.core.ui.relativeTime
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class HomeViewModel(
-    store: SavedLinkStore,
+    private val store: SavedLinkStore,
     private val groups: List<LinkGroup>,
     private val clock: Clock,
+    private val opener: LinkOpener,
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(
     HomeState.DEFAULT,
 ) {
 
-    private val GroupTints = mapOf(
-        "recipes" to Color(0xFFF6E3CF),
-        "dev-reads" to Color(0xFFDDE3FA),
-        "games" to Color(0xFFD5EEE7),
-    )
-
     private var links: List<SavedLink>? = null
+    private var resumed = false
 
     init {
         viewModelScope.launch { store.watchAll().collect { links = it; refresh() } }
@@ -37,7 +34,14 @@ class HomeViewModel(
         when (intent) {
             is HomeIntent.QueryChanged -> refresh(intent.text)
             HomeIntent.QueryCleared -> refresh("")
-            HomeIntent.Resumed -> refresh()
+            is HomeIntent.ResultTapped -> if (resumed) {
+                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(HomeEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+            }
+            HomeIntent.Resumed -> {
+                resumed = true
+                refresh()
+            }
+            HomeIntent.Paused -> resumed = false
         }
     }
 
@@ -45,8 +49,6 @@ class HomeViewModel(
         val all = links ?: return
         setState { deriveState(all, query, clock.now()) }
     }
-
-    private fun letterOf(domain: String): Char = domain.firstOrNull()?.uppercaseChar() ?: '?'
 
     private fun deriveState(all: List<SavedLink>, query: String, now: Instant): HomeState {
         val links = all.sortedByDescending { it.savedAt }
@@ -70,26 +72,12 @@ class HomeViewModel(
             inboxCount = inbox.takeIf { it > 0 },
             groups = ordered.map { (g, ls) ->
                 GroupCard(
-                    g.id, g.name, g.name.first(), GroupTints[g.id] ?: TileBg, ls.size,
-                    ls.firstOrNull()?.let { "Added " + addedText(it.savedAt, now) } ?: "No links yet",
+                    g.id, g.name, g.name.first(), groupTint(g.id), ls.size,
+                    ls.firstOrNull()?.let { "Added " + relativeTime(it.savedAt, now) } ?: "No links yet",
                     ls.mapNotNull { it.senderApp }.distinct(),
                 )
             },
             results = results,
         )
-    }
-
-    private fun addedText(savedAt: Instant, now: Instant): String {
-        val d = now - savedAt
-        val days = d.inWholeDays
-        return when {
-            d < 1.minutes -> "just now"
-            d < 1.hours -> "${d.inWholeMinutes}m ago"
-            d < 24.hours -> "${d.inWholeHours}h ago"
-            d < 48.hours -> "yesterday"
-            days < 7 -> "${days}d ago"
-            days < 35 -> "${days / 7}w ago"
-            else -> "${maxOf(1L, days / 30)}mo ago"
-        }
     }
 }

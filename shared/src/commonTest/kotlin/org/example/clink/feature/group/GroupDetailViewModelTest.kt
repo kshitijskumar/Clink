@@ -1,0 +1,281 @@
+package org.example.clink.feature.group
+
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.example.clink.core.url.LinkOpener
+import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.SavedLink
+import org.example.clink.data.links.SavedLinkStore
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+
+private class FakeSavedLinkStore : SavedLinkStore {
+    val links = MutableStateFlow<List<SavedLink>>(emptyList())
+    val markedRead = mutableListOf<String>()
+
+    override fun watchAll(): Flow<List<SavedLink>> = links
+
+    override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
+
+    override suspend fun markRead(url: String) {
+        markedRead += url
+        links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
+    }
+
+    override suspend fun save(
+        url: String,
+        title: String,
+        domain: String,
+        senderApp: String?,
+        groupId: String?,
+        note: String?,
+    ) = error("not used")
+}
+
+private class FakeLinkOpener : LinkOpener {
+    var accept = true
+    val opened = mutableListOf<String>()
+
+    override suspend fun open(url: String): Boolean {
+        opened += url
+        return accept
+    }
+}
+
+private class MutableClock(var current: Instant) : Clock {
+    override fun now(): Instant = current
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GroupDetailViewModelTest {
+    private val now = Instant.fromEpochMilliseconds(1_000_000_000_000)
+    private val clock = MutableClock(now)
+    private val store = FakeSavedLinkStore()
+    private val opener = FakeLinkOpener()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun link(
+        url: String,
+        groupId: String? = "recipes",
+        ago: Duration = Duration.ZERO,
+        title: String = "Title",
+        domain: String = "example.com",
+        senderApp: String? = null,
+        note: String? = null,
+        isRead: Boolean = false,
+    ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago, isRead)
+
+    private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
+        store.links.value = links.toList()
+        val vm = GroupDetailViewModel(groupId, store, FixedGroups, clock, opener)
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun TestScope.send(vm: GroupDetailViewModel, intent: GroupDetailIntent) {
+        vm.onIntent(intent)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun headerShowsNameLetterAndTint() = runTest {
+        val vm = newViewModel(link("a"))
+        val header = vm.state.value.header
+        assertEquals("Recipes", header.name)
+        assertEquals('R', header.letter)
+        assertEquals(Color(0xFFF6E3CF), header.tint)
+    }
+
+    @Test
+    fun summaryCountsLinksAndUnread() = runTest {
+        val vm = newViewModel(link("a"), link("b"), link("c", isRead = true))
+        assertEquals("3 links · 2 unread", vm.state.value.header.summary)
+        assertEquals(3, vm.state.value.header.linkCount)
+        assertEquals(2, vm.state.value.header.unreadCount)
+    }
+
+    @Test
+    fun summaryForSingleLinkAndAllRead() = runTest {
+        assertEquals("1 link · 1 unread", newViewModel(link("a")).state.value.header.summary)
+        assertEquals("1 link", newViewModel(link("a", isRead = true)).state.value.header.summary)
+        assertEquals("2 links", newViewModel(link("a", isRead = true), link("b", isRead = true)).state.value.header.summary)
+    }
+
+    @Test
+    fun summaryIsZeroLinksForEmptyGroup() = runTest {
+        assertEquals("0 links", newViewModel(link("a", groupId = "games")).state.value.header.summary)
+    }
+
+    @Test
+    fun summaryIsBlankBeforeFirstEmission() = runTest {
+        val vm = GroupDetailViewModel("recipes", object : SavedLinkStore by store {
+            override fun watchAll(): Flow<List<SavedLink>> = kotlinx.coroutines.flow.emptyFlow()
+        }, FixedGroups, clock, opener)
+        advanceUntilIdle()
+        assertEquals("", vm.state.value.header.summary)
+    }
+
+    @Test
+    fun onlyThisGroupsLinksAreListedNewestFirst() = runTest {
+        val vm = newViewModel(
+            link("old", ago = 3.hours),
+            link("new", ago = 1.hours),
+            link("other", groupId = "games"),
+            link("inbox", groupId = null),
+            link("unknown", groupId = "removed"),
+        )
+        assertEquals(listOf("new", "old"), vm.state.value.rows.map { it.url })
+        assertEquals(2, vm.state.value.header.linkCount)
+    }
+
+    @Test
+    fun metaLineIncludesSenderAppWhenKnown() = runTest {
+        val vm = newViewModel(
+            link("a", ago = 2.hours, senderApp = "Chrome", domain = "site.com"),
+            link("b", ago = 3.hours, senderApp = null, domain = "other.com"),
+        )
+        assertEquals(listOf("site.com · from Chrome · 2h ago", "other.com · 3h ago"), vm.state.value.rows.map { it.meta })
+    }
+
+    @Test
+    fun rowCarriesNoteLetterAndUnreadFlag() = runTest {
+        val vm = newViewModel(
+            link("a", ago = 1.hours, note = "for dinner", domain = "site.com"),
+            link("b", ago = 2.hours, isRead = true),
+        )
+        val (a, b) = vm.state.value.rows
+        assertEquals("for dinner", a.note)
+        assertEquals('S', a.letter)
+        assertTrue(a.unread)
+        assertEquals(null, b.note)
+        assertFalse(b.unread)
+    }
+
+    @Test
+    fun unreadFilterShowsOnlyUnreadAndAllShowsEverything() = runTest {
+        val vm = newViewModel(link("a", ago = 1.hours), link("b", ago = 2.hours, isRead = true))
+        send(vm, GroupDetailIntent.FilterPicked(LinkFilter.Unread))
+        assertEquals(LinkFilter.Unread, vm.state.value.filter)
+        assertEquals(listOf("a"), vm.state.value.rows.map { it.url })
+        send(vm, GroupDetailIntent.FilterPicked(LinkFilter.All))
+        assertEquals(listOf("a", "b"), vm.state.value.rows.map { it.url })
+    }
+
+    @Test
+    fun emptyGroupShowsNoLinks() = runTest {
+        val vm = newViewModel(link("a", groupId = "games"))
+        assertEquals(GroupEmptyState.NoLinks, vm.state.value.empty)
+        assertEquals(emptyList(), vm.state.value.rows)
+    }
+
+    @Test
+    fun unreadFilterWithEverythingReadShowsAllCaughtUp() = runTest {
+        val vm = newViewModel(link("a", isRead = true))
+        assertEquals(GroupEmptyState.None, vm.state.value.empty)
+        send(vm, GroupDetailIntent.FilterPicked(LinkFilter.Unread))
+        assertEquals(GroupEmptyState.AllCaughtUp, vm.state.value.empty)
+    }
+
+    @Test
+    fun newSaveToGroupAddsRowAndUpdatesCounts() = runTest {
+        val vm = newViewModel(link("a", ago = 1.hours))
+        store.links.value = listOf(link("a", ago = 1.hours), link("b"))
+        advanceUntilIdle()
+        assertEquals(listOf("b", "a"), vm.state.value.rows.map { it.url })
+        assertEquals("2 links · 2 unread", vm.state.value.header.summary)
+    }
+
+    @Test
+    fun tappingLinkOpensItMarksReadAndClearsDot() = runTest {
+        val vm = newViewModel(link("a"), link("b", ago = 1.hours))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(listOf("a"), opener.opened)
+        assertEquals(listOf("a"), store.markedRead)
+        assertFalse(vm.state.value.rows.first { it.url == "a" }.unread)
+        assertEquals(1, vm.state.value.header.unreadCount)
+    }
+
+    @Test
+    fun openedLinkDropsOutOfUnreadFilter() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.FilterPicked(LinkFilter.Unread))
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(GroupEmptyState.AllCaughtUp, vm.state.value.empty)
+    }
+
+    @Test
+    fun failedOpenKeepsLinkUnreadAndSendsEffect() = runTest {
+        val vm = newViewModel(link("a"))
+        opener.accept = false
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.ShowMessage("Couldn't open this link")), effects)
+        assertEquals(emptyList(), store.markedRead)
+        assertTrue(vm.state.value.rows.single().unread)
+    }
+
+    @Test
+    fun resumedRefreshesTimeAgo() = runTest {
+        val vm = newViewModel(link("a", domain = "site.com"))
+        assertEquals("site.com · just now", vm.state.value.rows.single().meta)
+        clock.current = now + 2.hours
+        send(vm, GroupDetailIntent.Resumed)
+        assertEquals("site.com · 2h ago", vm.state.value.rows.single().meta)
+    }
+
+    @Test
+    fun tapBeforeResumedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), store.markedRead)
+    }
+
+    @Test
+    fun tapAfterPausedIsIgnored() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.Paused)
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(emptyList(), opener.opened)
+    }
+
+    @Test
+    fun tapAfterPausedThenResumedOpens() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.Paused)
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.LinkTapped("a"))
+        assertEquals(listOf("a"), opener.opened)
+    }
+}

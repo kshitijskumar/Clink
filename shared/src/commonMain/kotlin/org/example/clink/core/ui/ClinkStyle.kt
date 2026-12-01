@@ -18,6 +18,9 @@ internal val Surface = Color(0xFFFFFFFF)
 internal val CardBorder = Color(0xFFE4E2DC)
 internal val ControlBorder = Color(0xFFD6D3CB)
 internal val TileBg = Color(0xFFE9E5DC)
+internal val Accent = Color(0xFF2F4BDB)
+internal val LinkTileBg = Color(0xFFEEEBE4)
+internal val TileText = Color(0xFF4A4F5C)
 
 @Composable
 internal fun interFamily(): FontFamily = FontFamily(
