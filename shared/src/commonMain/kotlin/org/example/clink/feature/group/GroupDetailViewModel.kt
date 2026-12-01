@@ -7,7 +7,7 @@ import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupTint
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
-import org.example.clink.core.url.LinkOpener
+import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
@@ -20,7 +20,7 @@ class GroupDetailViewModel(
     private val store: SavedLinkStore,
     groups: List<LinkGroup>,
     private val clock: Clock,
-    private val opener: LinkOpener,
+    private val actions: LinkActions,
 ) : MviViewModel<GroupDetailState, GroupDetailIntent, GroupDetailEffect>(
     initialState(requireNotNull(groups.byId(groupId)) { "Unknown group $groupId" }),
 ) {
@@ -35,9 +35,9 @@ class GroupDetailViewModel(
         when (intent) {
             is GroupDetailIntent.FilterPicked -> refresh(intent.filter)
             is GroupDetailIntent.LinkTapped -> if (resumed) {
-                if (opener.open(intent.url)) store.markRead(intent.url) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+                if (actions.open(intent.url)) store.markRead(intent.url) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
-            is GroupDetailIntent.LinkOptionsRequested -> Unit
+            is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkDetails(intent.url))
             GroupDetailIntent.Resumed -> {
                 resumed = true
                 refresh()

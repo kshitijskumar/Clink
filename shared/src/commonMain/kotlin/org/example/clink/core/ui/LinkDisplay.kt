@@ -1,11 +1,29 @@
 package org.example.clink.core.ui
 
 import androidx.compose.ui.graphics.Color
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.format.MonthNames
+import kotlinx.datetime.format.Padding
+import kotlinx.datetime.format.char
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 internal const val OPEN_FAILED_MESSAGE = "Couldn't open this link"
+internal const val LINK_COPIED_MESSAGE = "Link copied"
+
+private val SavedDateFormat = LocalDate.Format {
+    day(Padding.NONE)
+    char(' ')
+    monthName(MonthNames.ENGLISH_ABBREVIATED)
+    char(' ')
+    year()
+}
+
+internal fun savedDate(at: Instant, zone: TimeZone): String =
+    SavedDateFormat.format(at.toLocalDateTime(zone).date)
 
 private val GroupTints = mapOf(
     "recipes" to Color(0xFFF6E3CF),

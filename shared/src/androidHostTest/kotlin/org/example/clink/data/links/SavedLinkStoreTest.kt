@@ -245,4 +245,42 @@ class SavedLinkStoreTest {
             store.findByUrl(url),
         )
     }
+
+    @Test
+    fun setNoteReplacesExistingNote() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.saveLink(note = "old")
+        store.setNote(url, "new")
+        assertEquals("new", store.findByUrl(url)?.note)
+    }
+
+    @Test
+    fun setNoteWithEmptyBlankOrNullStoresNull() = runTest {
+        val store = newStore(MutableClock(t1))
+        for (empty in listOf("", "   ", null)) {
+            store.saveLink(note = "old")
+            store.setNote(url, empty)
+            assertNull(store.findByUrl(url)?.note)
+        }
+    }
+
+    @Test
+    fun setNoteOnUnknownUrlDoesNothing() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.setNote(url, "x")
+        assertNull(store.findByUrl(url))
+    }
+
+    @Test
+    fun watchAllReEmitsAfterSetNote() = runTest {
+        val store = newStore(MutableClock(t1))
+        store.saveLink(note = "old")
+        val seen = mutableListOf<String?>()
+        val job = launch { store.watchAll().collect { seen += it.single().note } }
+        runCurrent()
+        store.setNote(url, "new")
+        runCurrent()
+        job.cancel()
+        assertEquals(listOf<String?>("old", "new"), seen)
+    }
 }

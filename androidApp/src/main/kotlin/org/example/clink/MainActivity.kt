@@ -1,5 +1,6 @@
 package org.example.clink
 
+import android.content.ComponentName
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -9,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import org.example.clink.core.di.AppContainer
-import org.example.clink.core.url.AndroidLinkOpener
+import org.example.clink.core.url.AndroidLinkActions
 import org.example.clink.data.db.createAndroidSqlDriver
 
 class MainActivity : ComponentActivity() {
@@ -30,5 +31,5 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppAndroidPreview() {
     val context = LocalContext.current
-    App(AppContainer(createAndroidSqlDriver(context), AndroidLinkOpener(context)), showMessage = {})
+    App(AppContainer(createAndroidSqlDriver(context), AndroidLinkActions(context, ComponentName(context, ShareActivity::class.java))), showMessage = {})
 }

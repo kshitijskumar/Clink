@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.example.clink.core.url.LinkOpener
+import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.FixedGroups
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
@@ -45,6 +45,8 @@ private class FakeSavedLinkStore : SavedLinkStore {
         links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
     }
 
+    override suspend fun setNote(url: String, note: String?) = error("not used")
+
     override suspend fun save(
         url: String,
         title: String,
@@ -55,7 +57,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
     ) = error("not used")
 }
 
-private class FakeLinkOpener : LinkOpener {
+private class FakeLinkActions : LinkActions {
     var accept = true
     val opened = mutableListOf<String>()
 
@@ -63,6 +65,10 @@ private class FakeLinkOpener : LinkOpener {
         opened += url
         return accept
     }
+
+    override fun share(url: String, title: String) = error("not used")
+
+    override fun copy(url: String) = error("not used")
 }
 
 private class MutableClock(var current: Instant) : Clock {
@@ -74,7 +80,7 @@ class HomeViewModelTest {
     private val now = Instant.fromEpochMilliseconds(1_000_000_000_000)
     private val clock = MutableClock(now)
     private val store = FakeSavedLinkStore()
-    private val opener = FakeLinkOpener()
+    private val actions = FakeLinkActions()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -95,7 +101,7 @@ class HomeViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
-        val vm = HomeViewModel(store, FixedGroups, clock, opener)
+        val vm = HomeViewModel(store, FixedGroups, clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -110,7 +116,7 @@ class HomeViewModelTest {
     @Test
     fun loadingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, FixedGroups, clock, opener)
+        val vm = HomeViewModel(store, FixedGroups, clock, actions)
         advanceUntilIdle()
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -118,7 +124,7 @@ class HomeViewModelTest {
     @Test
     fun resumedBeforeFirstEmissionStaysLoading() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, FixedGroups, clock, opener)
+        val vm = HomeViewModel(store, FixedGroups, clock, actions)
         send(vm, HomeIntent.Resumed)
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -236,7 +242,7 @@ class HomeViewModelTest {
         )
         for ((ago, expected) in cases) {
             store.links.value = listOf(link("a", ago = ago))
-            val vm = HomeViewModel(store, FixedGroups, clock, opener)
+            val vm = HomeViewModel(store, FixedGroups, clock, actions)
             advanceUntilIdle()
             assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
         }
@@ -343,14 +349,14 @@ class HomeViewModelTest {
         val vm = newViewModel(link("a", title = "Pasta"))
         send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.ResultTapped("a"))
-        assertEquals(listOf("a"), opener.opened)
+        assertEquals(listOf("a"), actions.opened)
         assertEquals(listOf("a"), store.markedRead)
     }
 
     @Test
     fun failedOpenSendsEffectAndDoesNotMarkRead() = runTest {
         val vm = newViewModel(link("a"))
-        opener.accept = false
+        actions.accept = false
         send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.ResultTapped("a"))
         val effects = mutableListOf<HomeEffect>()
@@ -365,7 +371,7 @@ class HomeViewModelTest {
     fun tapBeforeResumedIsIgnored() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, HomeIntent.ResultTapped("a"))
-        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), actions.opened)
         assertEquals(emptyList(), store.markedRead)
     }
 
@@ -375,7 +381,7 @@ class HomeViewModelTest {
         send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.Paused)
         send(vm, HomeIntent.ResultTapped("a"))
-        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), actions.opened)
     }
 
     @Test
@@ -385,6 +391,6 @@ class HomeViewModelTest {
         send(vm, HomeIntent.Paused)
         send(vm, HomeIntent.Resumed)
         send(vm, HomeIntent.ResultTapped("a"))
-        assertEquals(listOf("a"), opener.opened)
+        assertEquals(listOf("a"), actions.opened)
     }
 }
