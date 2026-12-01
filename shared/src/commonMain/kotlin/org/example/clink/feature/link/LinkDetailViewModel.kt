@@ -12,7 +12,6 @@ import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.savedDate
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
 
@@ -23,7 +22,7 @@ class LinkDetailViewModel(
     private val timeZone: TimeZone,
     private val actions: LinkActions,
 ) : MviViewModel<LinkDetailState, LinkDetailIntent, LinkDetailEffect>(LinkDetailState(url = url)) {
-    private var stored: SavedLink? = null
+    private var baseline: String? = null
     private var resumed = false
 
     init {
@@ -34,8 +33,8 @@ class LinkDetailViewModel(
                     sendEffect(LinkDetailEffect.Close)
                     return@collect
                 }
-                val first = stored == null
-                stored = link
+                val untouched = !state.value.loaded || normalised(state.value.note) == baseline
+                if (untouched) baseline = link.note
                 setState {
                     copy(
                         loaded = true,
@@ -45,7 +44,7 @@ class LinkDetailViewModel(
                         sourceApp = link.senderApp,
                         read = link.isRead,
                         savedText = "${savedDate(link.savedAt, timeZone)} · ${if (link.isRead) "Read" else "Unread"}",
-                        note = if (first) link.note.orEmpty() else note,
+                        note = if (untouched) link.note.orEmpty() else note,
                     )
                 }
             }
@@ -72,9 +71,12 @@ class LinkDetailViewModel(
     }
 
     private suspend fun saveNoteIfChanged() {
-        val link = stored ?: return
-        val draft = state.value.note.takeIf { it.isNotBlank() }
-        if (draft == link.note) return
+        if (!state.value.loaded) return
+        val draft = normalised(state.value.note)
+        if (draft == baseline) return
         withContext(NonCancellable) { store.setNote(url, state.value.note) }
+        baseline = draft
     }
+
+    private fun normalised(note: String): String? = note.takeIf { it.isNotBlank() }
 }

@@ -254,7 +254,7 @@ class LinkDetailViewModelTest {
     }
 
     @Test
-    fun storeEmissionAfterLoadKeepsDraft() = runTest {
+    fun storeEmissionAfterLoadDoesNotOverwriteEditedDraft() = runTest {
         val vm = newViewModel(link())
         send(vm, LinkDetailIntent.NoteChanged("typing"))
         store.links.value = listOf(link(isRead = true, note = "other"))
@@ -298,5 +298,30 @@ class LinkDetailViewModelTest {
         val late = link().copy(savedAt = Instant.parse("2026-11-24T23:30:00Z"))
         val vm = newViewModel(late, timeZone = TimeZone.of("Asia/Kolkata"))
         assertEquals("25 Nov 2026 · Unread", vm.state.value.savedText)
+    }
+
+    @Test
+    fun untouchedDraftFollowsStoreAndLeavingWritesNothing() = runTest {
+        val vm = newViewModel(link(note = "A"))
+        send(vm, LinkDetailIntent.Resumed)
+        send(vm, LinkDetailIntent.ScreenLeft)
+        store.links.value = listOf(link(note = "B"))
+        advanceUntilIdle()
+        assertEquals("B", vm.state.value.note)
+        send(vm, LinkDetailIntent.Resumed)
+        send(vm, LinkDetailIntent.ScreenLeft)
+        assertEquals(emptyList(), store.noteCalls)
+        assertEquals("B", store.links.value.single().note)
+    }
+
+    @Test
+    fun editedDraftWinsWhenStoreNoteChanges() = runTest {
+        val vm = newViewModel(link(note = "A"))
+        send(vm, LinkDetailIntent.NoteChanged("C"))
+        store.links.value = listOf(link(note = "B"))
+        advanceUntilIdle()
+        assertEquals("C", vm.state.value.note)
+        send(vm, LinkDetailIntent.ScreenLeft)
+        assertEquals(listOf<Pair<String, String?>>(url to "C"), store.noteCalls)
     }
 }
