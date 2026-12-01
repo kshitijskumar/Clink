@@ -1,16 +1,20 @@
 package org.example.clink.feature.link
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import androidx.lifecycle.viewModelScope
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.FixedGroups
@@ -37,7 +41,10 @@ private class FakeSavedLinkStore : SavedLinkStore {
         links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
     }
 
+    var setNoteGate: CompletableDeferred<Unit>? = null
+
     override suspend fun setNote(url: String, note: String?) {
+        setNoteGate?.await()
         noteCalls += url to note
         val stored = note?.takeIf { it.isNotBlank() }
         links.value = links.value.map { if (it.url == url) it.copy(note = stored) else it }
@@ -95,9 +102,12 @@ class LinkDetailViewModelTest {
         Instant.parse("2026-11-24T10:00:00Z"), isRead,
     )
 
-    private fun TestScope.newViewModel(vararg links: SavedLink): LinkDetailViewModel {
+    private fun TestScope.newViewModel(
+        vararg links: SavedLink,
+        timeZone: TimeZone = TimeZone.UTC,
+    ): LinkDetailViewModel {
         store.links.value = links.toList()
-        val vm = LinkDetailViewModel(url, store, FixedGroups, TimeZone.UTC, actions)
+        val vm = LinkDetailViewModel(url, store, FixedGroups, timeZone, actions)
         advanceUntilIdle()
         return vm
     }
@@ -267,5 +277,26 @@ class LinkDetailViewModelTest {
         store.links.value = emptyList()
         advanceUntilIdle()
         assertEquals(listOf<LinkDetailEffect>(LinkDetailEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun noteSaveSurvivesScopeCancellation() = runTest {
+        val vm = newViewModel(link())
+        send(vm, LinkDetailIntent.NoteChanged("edited"))
+        val gate = CompletableDeferred<Unit>()
+        store.setNoteGate = gate
+        vm.onIntent(LinkDetailIntent.ScreenLeft)
+        runCurrent()
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf<Pair<String, String?>>(url to "edited"), store.noteCalls)
+    }
+
+    @Test
+    fun savedDateUsesGivenTimeZone() = runTest {
+        val late = link().copy(savedAt = Instant.parse("2026-11-24T23:30:00Z"))
+        val vm = newViewModel(late, timeZone = TimeZone.of("Asia/Kolkata"))
+        assertEquals("25 Nov 2026 · Unread", vm.state.value.savedText)
     }
 }
