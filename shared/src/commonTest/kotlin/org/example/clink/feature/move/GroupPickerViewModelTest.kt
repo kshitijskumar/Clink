@@ -99,7 +99,8 @@ class GroupPickerViewModelTest {
         assertEquals(listOf("Recipes", "Dev reads", "Games", "Inbox"), s.rows.map { it.name })
         assertEquals(listOf('R', 'D', 'G', 'I'), s.rows.map { it.letter })
         assertEquals("Some title", s.title)
-        assertEquals("Dev reads", s.currentName)
+        assertEquals("Keep in Dev reads", s.cta)
+        assertEquals("Current group · 2 links", s.rows.single { it.name == "Dev reads" }.subtitle)
     }
 
     @Test
@@ -126,7 +127,6 @@ class GroupPickerViewModelTest {
         assertEquals("No group", inbox.subtitle)
         assertEquals(true, inbox.selected)
         assertEquals("Keep in Inbox", vm.state.value.cta)
-        assertEquals("Inbox", vm.state.value.currentName)
     }
 
     @Test

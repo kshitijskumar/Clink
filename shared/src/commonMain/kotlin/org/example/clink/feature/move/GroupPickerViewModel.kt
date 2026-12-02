@@ -84,7 +84,6 @@ class GroupPickerViewModel(
             GroupPickerState(
                 loaded = true,
                 title = title,
-                currentName = nameOf(current),
                 rows = rows,
                 cta = if (selected == current) "Keep in ${nameOf(current)}" else "Move to ${nameOf(selected)}",
             )

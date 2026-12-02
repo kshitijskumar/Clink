@@ -14,7 +14,6 @@ data class PickerRow(
 data class GroupPickerState(
     val loaded: Boolean = false,
     val title: String = "",
-    val currentName: String = "",
     val rows: List<PickerRow> = emptyList(),
     val cta: String = "",
 )
