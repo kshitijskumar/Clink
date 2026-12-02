@@ -322,8 +322,7 @@ class InboxViewModelTest {
             link("i", groupId = "dev-reads", domain = "site.com", ago = 7.hours),
         )
         assertEquals("dev-reads", vm.suggestionFor("b")?.groupId)
-        store.links.value = store.links.value.map { if (it.url == "a") it.copy(groupId = "recipes") else it } +
-            link("j", groupId = "recipes", domain = "site.com", ago = 3.hours)
+        store.links.value = store.links.value.map { if (it.url == "a") it.copy(groupId = "recipes") else it }
         advanceUntilIdle()
         assertEquals("recipes", vm.suggestionFor("b")?.groupId)
     }
