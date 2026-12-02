@@ -40,17 +40,17 @@ import clink.shared.generated.resources.ic_check
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
+import org.example.clink.core.ui.HandleColor
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.Muted
+import org.example.clink.core.ui.RowDivider
 import org.example.clink.core.ui.ScreenBg
+import org.example.clink.core.ui.Scrim
 import org.example.clink.core.ui.Surface
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
-import org.example.clink.feature.share.HandleColor
-import org.example.clink.feature.share.Scrim
 import org.jetbrains.compose.resources.vectorResource
 
-private val RowDivider = Color(0xFFECEAE4)
 private val RadioBorder = Color(0xFFC9C6BE)
 
 @OptIn(ExperimentalMaterial3Api::class)

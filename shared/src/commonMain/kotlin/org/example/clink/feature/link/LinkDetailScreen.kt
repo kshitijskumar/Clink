@@ -52,9 +52,11 @@ import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
+import org.example.clink.core.ui.DeleteRed
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LinkTileBg
 import org.example.clink.core.ui.Muted
+import org.example.clink.core.ui.RowDivider
 import org.example.clink.core.ui.ScreenBg
 import org.example.clink.core.ui.Surface
 import org.example.clink.core.ui.TileText
@@ -62,8 +64,6 @@ import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
 
-private val RowDivider = Color(0xFFECEAE4)
-private val DeleteRed = Color(0xFFB42318)
 
 @Composable
 fun LinkDetailScreen(

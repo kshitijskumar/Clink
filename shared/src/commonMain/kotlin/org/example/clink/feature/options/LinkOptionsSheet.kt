@@ -41,21 +41,21 @@ import clink.shared.generated.resources.ic_share
 import clink.shared.generated.resources.ic_unread
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.CardBorder
+import org.example.clink.core.ui.DeleteRed
+import org.example.clink.core.ui.HandleColor
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LinkTileBg
 import org.example.clink.core.ui.Muted
+import org.example.clink.core.ui.RowDivider
 import org.example.clink.core.ui.ScreenBg
+import org.example.clink.core.ui.Scrim
 import org.example.clink.core.ui.Surface
 import org.example.clink.core.ui.TileText
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
-import org.example.clink.feature.share.HandleColor
-import org.example.clink.feature.share.Scrim
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
-private val DeleteRed = Color(0xFFB42318)
-private val RowDivider = Color(0xFFECEAE4)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
