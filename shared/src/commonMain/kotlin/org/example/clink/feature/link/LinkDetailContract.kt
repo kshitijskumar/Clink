@@ -16,6 +16,7 @@ sealed interface LinkDetailIntent {
     data object OpenTapped : LinkDetailIntent
     data object CopyTapped : LinkDetailIntent
     data object ShareTapped : LinkDetailIntent
+    data object BackTapped : LinkDetailIntent
     data class NoteChanged(val text: String) : LinkDetailIntent
     data object Resumed : LinkDetailIntent
     data object ScreenLeft : LinkDetailIntent

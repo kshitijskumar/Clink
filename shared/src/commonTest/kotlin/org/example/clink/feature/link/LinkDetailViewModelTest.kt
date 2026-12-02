@@ -324,4 +324,22 @@ class LinkDetailViewModelTest {
         send(vm, LinkDetailIntent.ScreenLeft)
         assertEquals(listOf<Pair<String, String?>>(url to "C"), store.noteCalls)
     }
+
+    @Test
+    fun backWhenResumedCloses() = runTest {
+        val vm = newViewModel(link())
+        send(vm, LinkDetailIntent.Resumed)
+        send(vm, LinkDetailIntent.BackTapped)
+        assertEquals(listOf<LinkDetailEffect>(LinkDetailEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun backBeforeResumedOrAfterScreenLeftDoesNothing() = runTest {
+        val vm = newViewModel(link())
+        send(vm, LinkDetailIntent.BackTapped)
+        send(vm, LinkDetailIntent.Resumed)
+        send(vm, LinkDetailIntent.ScreenLeft)
+        send(vm, LinkDetailIntent.BackTapped)
+        assertEquals(emptyList(), drainEffects(vm))
+    }
 }

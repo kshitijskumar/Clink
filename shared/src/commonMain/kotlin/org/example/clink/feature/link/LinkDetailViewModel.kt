@@ -57,6 +57,7 @@ class LinkDetailViewModel(
                 if (actions.open(url)) store.markRead(url) else sendEffect(LinkDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
             LinkDetailIntent.ShareTapped -> if (resumed) actions.share(url, state.value.title)
+            LinkDetailIntent.BackTapped -> if (resumed) sendEffect(LinkDetailEffect.Close)
             LinkDetailIntent.CopyTapped -> {
                 actions.copy(url)
                 sendEffect(LinkDetailEffect.ShowMessage(LINK_COPIED_MESSAGE))

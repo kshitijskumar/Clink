@@ -48,7 +48,6 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                         url, container.savedLinkStore, container.groups, TimeZone.currentSystemDefault(), container.linkActions,
                     )
                 },
-                onBack = { if (entry.isResumed()) nav.popBackStack() },
                 onClose = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
                 showMessage = showMessage,
             )

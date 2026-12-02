@@ -60,7 +60,6 @@ private val RowDivider = Color(0xFFECEAE4)
 @Composable
 fun LinkDetailScreen(
     viewModel: LinkDetailViewModel,
-    onBack: () -> Unit,
     onClose: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
@@ -89,7 +88,7 @@ fun LinkDetailScreen(
         Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.align(Alignment.CenterStart).offset(x = (-12).dp).size(44.dp).clip(CircleShape)
-                    .clickable(onClick = onBack),
+                    .clickable { onIntent(LinkDetailIntent.BackTapped) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = Color.Unspecified)
