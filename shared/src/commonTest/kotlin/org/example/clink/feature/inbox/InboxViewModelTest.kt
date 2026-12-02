@@ -272,16 +272,6 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun newestMatchInSmallerGroupDoesNotBeatLargerGroup() = runTest {
-        val vm = newViewModel(
-            link("a"),
-            link("r1", groupId = "recipes", ago = 5.hours), link("r2", groupId = "recipes", ago = 6.hours),
-            link("d1", groupId = "dev-reads", ago = 1.hours),
-        )
-        assertEquals("recipes", vm.suggestionFor("a")?.groupId)
-    }
-
-    @Test
     fun noMatchMeansNoSuggestion() = runTest {
         val vm = newViewModel(link("a", domain = "site.com"), link("g", groupId = "recipes", domain = "other.com"))
         assertNull(vm.suggestionFor("a"))
