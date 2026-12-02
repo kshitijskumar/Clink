@@ -77,7 +77,12 @@ private val InboxSubtitle = Color(0xFFC9CCD4)
 private val ChipBg = Color(0xFFF1EFEA)
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel, onOpenGroup: (String) -> Unit, showMessage: (String) -> Unit) {
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onOpenGroup: (String) -> Unit,
+    onOpenInbox: () -> Unit,
+    showMessage: (String) -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val inter = interFamily()
     val grotesk = spaceGroteskFamily()
@@ -85,6 +90,7 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenGroup: (String) -> Unit, showMess
     CollectEffects(viewModel.effects) {
         when (it) {
             is HomeEffect.ShowMessage -> showMessage(it.text)
+            HomeEffect.OpenInbox -> onOpenInbox()
         }
     }
 
@@ -143,7 +149,7 @@ private fun LinksContent(
             verticalArrangement = Arrangement.spacedBy(if (results == null) 16.dp else 12.dp),
         ) {
             if (results == null) {
-                state.inboxCount?.let { count -> item { InboxCard(count, inter) } }
+                state.inboxCount?.let { count -> item { InboxCard(count, inter, onClick = { onIntent(HomeIntent.InboxTapped) }) } }
                 item {
                     Text(
                         "Groups",
@@ -298,9 +304,9 @@ private fun SearchField(
 }
 
 @Composable
-private fun InboxCard(count: Int, inter: FontFamily) {
+private fun InboxCard(count: Int, inter: FontFamily, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink).clickable {}
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

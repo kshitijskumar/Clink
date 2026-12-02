@@ -10,3 +10,9 @@
   Logic that belongs to a component (a ViewModel, store or screen) goes inside
   that component, or into a use case if it is large or shared. A screen's
   private sub-composables stay in the screen's file.
+- Navigation (screens, sheets, back) goes through the view model: the screen
+  sends an intent, the view model sends an effect, and the screen passes the
+  effect to a host callback that `AppNavHost` wires to the navigator. Screens
+  do not call navigation callbacks directly from clicks. Why: view-model tests
+  then cover navigation, including the guard that ignores taps while the
+  screen is not resumed.

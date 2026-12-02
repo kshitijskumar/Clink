@@ -38,6 +38,7 @@ class HomeViewModel(
             is HomeIntent.ResultTapped -> if (resumed) {
                 if (actions.open(intent.url)) store.setRead(intent.url, true) else sendEffect(HomeEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
+            HomeIntent.InboxTapped -> if (resumed) sendEffect(HomeEffect.OpenInbox)
             HomeIntent.Resumed -> {
                 resumed = true
                 refresh()

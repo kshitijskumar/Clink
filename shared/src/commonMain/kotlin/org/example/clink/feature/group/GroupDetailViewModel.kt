@@ -5,8 +5,7 @@ import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupTint
-import org.example.clink.core.ui.letterOf
-import org.example.clink.core.ui.relativeTime
+import org.example.clink.core.ui.linkRow
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.SavedLink
@@ -66,11 +65,7 @@ class GroupDetailViewModel(
         return GroupDetailState(
             header = header.copy(linkCount = mine.size, unreadCount = unread, summary = summary),
             filter = filter,
-            rows = visible.map { l ->
-                val meta = listOfNotNull(l.domain, l.senderApp?.let { "from $it" }, relativeTime(l.savedAt, now))
-                    .joinToString(" · ")
-                LinkRow(l.url, l.title, meta, letterOf(l.domain), l.note, unread = !l.isRead)
-            },
+            rows = visible.map { linkRow(it, now) },
             empty = empty,
         )
     }

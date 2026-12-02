@@ -1,10 +1,8 @@
 package org.example.clink.feature.group
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -45,18 +41,14 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_back
-import clink.shared.generated.resources.ic_more_vertical
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.Accent
-import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LetterTile
-import org.example.clink.core.ui.LinkTileBg
+import org.example.clink.core.ui.LinkCard
 import org.example.clink.core.ui.Muted
 import org.example.clink.core.ui.ScreenBg
 import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.TileText
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
@@ -128,7 +120,13 @@ fun GroupDetailScreen(
                 contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(state.rows, key = { it.url }) { LinkRowItem(it, inter, grotesk, onIntent) }
+                items(state.rows, key = { it.url }) { row ->
+                    LinkCard(
+                        row, inter, grotesk,
+                        onTap = { onIntent(GroupDetailIntent.LinkTapped(row.url)) },
+                        onOptions = { onIntent(GroupDetailIntent.LinkOptionsRequested(row.url)) },
+                    )
+                }
             }
             GroupEmptyState.NoLinks -> EmptyMessage(
                 "No links yet", "Share a link from any app, tap Clink and pick ${header.name}.", inter,
@@ -175,60 +173,5 @@ private fun ColumnScope.EmptyMessage(title: String, body: String, inter: FontFam
             body, textAlign = TextAlign.Center,
             style = TextStyle(fontFamily = inter, fontSize = 14.sp, lineHeight = 21.sp, color = Muted),
         )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun LinkRowItem(row: LinkRow, inter: FontFamily, grotesk: FontFamily, onIntent: (GroupDetailIntent) -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape)
-            .combinedClickable(
-                onClick = { onIntent(GroupDetailIntent.LinkTapped(row.url)) },
-                onLongClick = { onIntent(GroupDetailIntent.LinkOptionsRequested(row.url)) },
-            ),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Row(
-            Modifier.weight(1f)
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            LetterTile(row.letter, 56, 10, 18, LinkTileBg, TileText, grotesk)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (row.unread) {
-                        Box(
-                            Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(Accent)
-                                .semantics { contentDescription = "Unread" },
-                        )
-                    }
-                    Text(
-                        row.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink),
-                    )
-                }
-                Text(
-                    row.meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
-                )
-                row.note?.let { note ->
-                    Text(
-                        "\u201C$note\u201D", maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(ScreenBg)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Ink),
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier.size(44.dp).clickable { onIntent(GroupDetailIntent.LinkOptionsRequested(row.url)) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(vectorResource(Res.drawable.ic_more_vertical), contentDescription = "Link options", tint = Color.Unspecified)
-        }
     }
 }
