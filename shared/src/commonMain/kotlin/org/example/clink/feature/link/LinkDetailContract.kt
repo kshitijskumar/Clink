@@ -18,6 +18,7 @@ sealed interface LinkDetailIntent {
     data object ShareTapped : LinkDetailIntent
     data object GroupTapped : LinkDetailIntent
     data object DeleteTapped : LinkDetailIntent
+    data object BackTapped : LinkDetailIntent
     data class NoteChanged(val text: String) : LinkDetailIntent
     data object Resumed : LinkDetailIntent
     data object ScreenLeft : LinkDetailIntent

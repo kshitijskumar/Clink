@@ -67,6 +67,7 @@ class LinkDetailViewModel(
                 sendEffect(LinkDetailEffect.ShowMessage(LINK_DELETED_MESSAGE))
                 sendEffect(LinkDetailEffect.Close)
             }
+            LinkDetailIntent.BackTapped -> if (resumed) sendEffect(LinkDetailEffect.Close)
             LinkDetailIntent.CopyTapped -> {
                 actions.copy(url)
                 sendEffect(LinkDetailEffect.ShowMessage(LINK_COPIED_MESSAGE))

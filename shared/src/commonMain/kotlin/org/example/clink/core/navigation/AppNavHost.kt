@@ -59,7 +59,6 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                     )
                 },
                 focusNote = route.focusNote,
-                onBack = { if (entry.isResumed()) nav.popBackStack() },
                 onClose = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
                 onOpenGroupPicker = { sheet = LinkSheet.Picker(route.url) },
                 showMessage = showMessage,
