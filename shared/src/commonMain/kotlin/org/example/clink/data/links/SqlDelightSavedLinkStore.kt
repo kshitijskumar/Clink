@@ -30,6 +30,10 @@ class SqlDelightSavedLinkStore(
         withContext(io) { queries.markReadByUrl(url) }
     }
 
+    override suspend fun setNote(url: String, note: String?) {
+        withContext(io) { queries.setNoteByUrl(note = note?.takeIf { it.isNotBlank() }, url = url) }
+    }
+
     override suspend fun save(
         url: String,
         title: String,

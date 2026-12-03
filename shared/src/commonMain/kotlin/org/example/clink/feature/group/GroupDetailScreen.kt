@@ -62,7 +62,12 @@ import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
 
 @Composable
-fun GroupDetailScreen(viewModel: GroupDetailViewModel, onBack: () -> Unit, showMessage: (String) -> Unit) {
+fun GroupDetailScreen(
+    viewModel: GroupDetailViewModel,
+    onBack: () -> Unit,
+    onOpenLinkDetails: (String) -> Unit,
+    showMessage: (String) -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val inter = interFamily()
     val grotesk = spaceGroteskFamily()
@@ -70,6 +75,7 @@ fun GroupDetailScreen(viewModel: GroupDetailViewModel, onBack: () -> Unit, showM
     CollectEffects(viewModel.effects) {
         when (it) {
             is GroupDetailEffect.ShowMessage -> showMessage(it.text)
+            is GroupDetailEffect.OpenLinkDetails -> onOpenLinkDetails(it.url)
         }
     }
 

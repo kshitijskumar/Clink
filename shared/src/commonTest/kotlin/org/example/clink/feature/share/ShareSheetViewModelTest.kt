@@ -51,6 +51,8 @@ private class FakeSavedLinkStore : SavedLinkStore {
         return links[url]
     }
 
+    override suspend fun setNote(url: String, note: String?) = error("not used")
+
     override suspend fun save(
         url: String,
         title: String,

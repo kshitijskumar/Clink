@@ -21,6 +21,9 @@ interface SavedLinkStore {
 
     suspend fun markRead(url: String)
 
+    /** Writes the note as given; empty or blank is stored as null. Unknown url: no-op. */
+    suspend fun setNote(url: String, note: String?)
+
     suspend fun save(
         url: String,
         title: String,

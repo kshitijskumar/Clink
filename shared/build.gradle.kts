@@ -60,6 +60,7 @@ kotlin {
             implementation(libs.compose.navigation)
             implementation(libs.kotlinx.serialization.core)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.sqldelight.coroutines)
         }
         commonTest.dependencies {

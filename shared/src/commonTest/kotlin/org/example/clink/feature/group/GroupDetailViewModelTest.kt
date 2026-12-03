@@ -12,7 +12,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.example.clink.core.url.LinkOpener
+import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.FixedGroups
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
@@ -40,6 +40,8 @@ private class FakeSavedLinkStore : SavedLinkStore {
         links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
     }
 
+    override suspend fun setNote(url: String, note: String?) = error("not used")
+
     override suspend fun save(
         url: String,
         title: String,
@@ -50,7 +52,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
     ) = error("not used")
 }
 
-private class FakeLinkOpener : LinkOpener {
+private class FakeLinkActions : LinkActions {
     var accept = true
     val opened = mutableListOf<String>()
 
@@ -58,6 +60,10 @@ private class FakeLinkOpener : LinkOpener {
         opened += url
         return accept
     }
+
+    override fun share(url: String, title: String) = error("not used")
+
+    override fun copy(url: String) = error("not used")
 }
 
 private class MutableClock(var current: Instant) : Clock {
@@ -69,7 +75,7 @@ class GroupDetailViewModelTest {
     private val now = Instant.fromEpochMilliseconds(1_000_000_000_000)
     private val clock = MutableClock(now)
     private val store = FakeSavedLinkStore()
-    private val opener = FakeLinkOpener()
+    private val actions = FakeLinkActions()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -90,7 +96,7 @@ class GroupDetailViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
         store.links.value = links.toList()
-        val vm = GroupDetailViewModel(groupId, store, FixedGroups, clock, opener)
+        val vm = GroupDetailViewModel(groupId, store, FixedGroups, clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -133,7 +139,7 @@ class GroupDetailViewModelTest {
     fun summaryIsBlankBeforeFirstEmission() = runTest {
         val vm = GroupDetailViewModel("recipes", object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = kotlinx.coroutines.flow.emptyFlow()
-        }, FixedGroups, clock, opener)
+        }, FixedGroups, clock, actions)
         advanceUntilIdle()
         assertEquals("", vm.state.value.header.summary)
     }
@@ -213,7 +219,7 @@ class GroupDetailViewModelTest {
         val vm = newViewModel(link("a"), link("b", ago = 1.hours))
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkTapped("a"))
-        assertEquals(listOf("a"), opener.opened)
+        assertEquals(listOf("a"), actions.opened)
         assertEquals(listOf("a"), store.markedRead)
         assertFalse(vm.state.value.rows.first { it.url == "a" }.unread)
         assertEquals(1, vm.state.value.header.unreadCount)
@@ -231,7 +237,7 @@ class GroupDetailViewModelTest {
     @Test
     fun failedOpenKeepsLinkUnreadAndSendsEffect() = runTest {
         val vm = newViewModel(link("a"))
-        opener.accept = false
+        actions.accept = false
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkTapped("a"))
         val effects = mutableListOf<GroupDetailEffect>()
@@ -256,7 +262,7 @@ class GroupDetailViewModelTest {
     fun tapBeforeResumedIsIgnored() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.LinkTapped("a"))
-        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), actions.opened)
         assertEquals(emptyList(), store.markedRead)
     }
 
@@ -266,7 +272,7 @@ class GroupDetailViewModelTest {
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.Paused)
         send(vm, GroupDetailIntent.LinkTapped("a"))
-        assertEquals(emptyList(), opener.opened)
+        assertEquals(emptyList(), actions.opened)
     }
 
     @Test
@@ -276,6 +282,29 @@ class GroupDetailViewModelTest {
         send(vm, GroupDetailIntent.Paused)
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkTapped("a"))
-        assertEquals(listOf("a"), opener.opened)
+        assertEquals(listOf("a"), actions.opened)
+    }
+
+    @Test
+    fun linkOptionsWhenResumedOpensDetails() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.LinkOptionsRequested("a"))
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenLinkDetails("a")), effects)
+    }
+
+    @Test
+    fun linkOptionsWhenNotResumedDoesNothing() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.LinkOptionsRequested("a"))
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(emptyList(), effects)
     }
 }
