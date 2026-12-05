@@ -304,6 +304,20 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun acceptAgainAfterLinkReturnsToInboxMovesAgain() = runTest {
+        val vm = newViewModel(link("a", domain = "site.com"), link("g", groupId = "recipes", domain = "site.com"))
+        send(vm, InboxIntent.SuggestionAccepted("a"))
+        store.move("a", null)
+        advanceUntilIdle()
+        send(vm, InboxIntent.SuggestionAccepted("a"))
+        assertEquals(listOf<Pair<String, String?>>("a" to "recipes", "a" to null, "a" to "recipes"), store.moveCalls)
+        assertEquals(
+            listOf<InboxEffect>(InboxEffect.ShowMessage("Moved to Recipes"), InboxEffect.ShowMessage("Moved to Recipes")),
+            effectsOf(vm),
+        )
+    }
+
+    @Test
     fun acceptWithoutSuggestionOrUnknownUrlDoesNothing() = runTest {
         val vm = newViewModel(link("a", domain = "site.com"))
         send(vm, InboxIntent.SuggestionAccepted("a"))
