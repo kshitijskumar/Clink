@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.url.LinkActions
+import org.example.clink.core.ui.INBOX_NAME
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupTint
 import org.example.clink.core.ui.letterOf
@@ -35,7 +36,7 @@ class HomeViewModel(
             is HomeIntent.QueryChanged -> refresh(intent.text)
             HomeIntent.QueryCleared -> refresh("")
             is HomeIntent.ResultTapped -> if (resumed) {
-                if (actions.open(intent.url)) store.markRead(intent.url) else sendEffect(HomeEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+                if (actions.open(intent.url)) store.setRead(intent.url, true) else sendEffect(HomeEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
             HomeIntent.Resumed -> {
                 resumed = true
@@ -63,7 +64,7 @@ class HomeViewModel(
         val q = query.trim()
         val results = if (q.isEmpty()) null else links
             .filter { l -> listOf(l.title, l.domain, l.url, l.note).any { it?.contains(q, ignoreCase = true) == true } }
-            .map { l -> ResultRow(l.url, l.title, l.domain, letterOf(l.domain), l.groupId?.let(known::get)?.name ?: "Inbox") }
+            .map { l -> ResultRow(l.url, l.title, l.domain, letterOf(l.domain), l.groupId?.let(known::get)?.name ?: INBOX_NAME) }
 
         return HomeState(
             library = if (all.isEmpty()) HomeLibrary.Empty else HomeLibrary.Links,

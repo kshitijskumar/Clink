@@ -29,15 +29,27 @@ import kotlin.time.Instant
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
-    val markedRead = mutableListOf<String>()
+    val readCalls = mutableListOf<Pair<String, Boolean>>()
+    val moveCalls = mutableListOf<Pair<String, String?>>()
+    val deleteCalls = mutableListOf<String>()
 
     override fun watchAll(): Flow<List<SavedLink>> = links
 
     override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
 
-    override suspend fun markRead(url: String) {
-        markedRead += url
-        links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
+    override suspend fun setRead(url: String, read: Boolean) {
+        readCalls += url to read
+        links.value = links.value.map { if (it.url == url) it.copy(isRead = read) else it }
+    }
+
+    override suspend fun move(url: String, groupId: String?) {
+        moveCalls += url to groupId
+        links.value = links.value.map { if (it.url == url) it.copy(groupId = groupId) else it }
+    }
+
+    override suspend fun delete(url: String) {
+        deleteCalls += url
+        links.value = links.value.filterNot { it.url == url }
     }
 
     override suspend fun setNote(url: String, note: String?) = error("not used")
@@ -220,7 +232,7 @@ class GroupDetailViewModelTest {
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkTapped("a"))
         assertEquals(listOf("a"), actions.opened)
-        assertEquals(listOf("a"), store.markedRead)
+        assertEquals(listOf("a" to true), store.readCalls)
         assertFalse(vm.state.value.rows.first { it.url == "a" }.unread)
         assertEquals(1, vm.state.value.header.unreadCount)
     }
@@ -245,7 +257,7 @@ class GroupDetailViewModelTest {
         advanceUntilIdle()
         job.cancel()
         assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.ShowMessage("Couldn't open this link")), effects)
-        assertEquals(emptyList(), store.markedRead)
+        assertEquals(emptyList(), store.readCalls)
         assertTrue(vm.state.value.rows.single().unread)
     }
 
@@ -263,7 +275,7 @@ class GroupDetailViewModelTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.LinkTapped("a"))
         assertEquals(emptyList(), actions.opened)
-        assertEquals(emptyList(), store.markedRead)
+        assertEquals(emptyList(), store.readCalls)
     }
 
     @Test
@@ -286,7 +298,7 @@ class GroupDetailViewModelTest {
     }
 
     @Test
-    fun linkOptionsWhenResumedOpensDetails() = runTest {
+    fun linkOptionsWhenResumedOpensOptions() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.LinkOptionsRequested("a"))
@@ -294,7 +306,7 @@ class GroupDetailViewModelTest {
         val job = launch { vm.effects.collect { effects += it } }
         advanceUntilIdle()
         job.cancel()
-        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenLinkDetails("a")), effects)
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenLinkOptions("a")), effects)
     }
 
     @Test
@@ -306,5 +318,27 @@ class GroupDetailViewModelTest {
         advanceUntilIdle()
         job.cancel()
         assertEquals(emptyList(), effects)
+    }
+
+    @Test
+    fun movedLinkLeavesRowsAndCountsDrop() = runTest {
+        val vm = newViewModel(link("a"), link("b", isRead = true))
+        assertEquals(2, vm.state.value.header.linkCount)
+        assertEquals(1, vm.state.value.header.unreadCount)
+        store.move("a", "games")
+        advanceUntilIdle()
+        assertEquals(listOf("b"), vm.state.value.rows.map { it.url })
+        assertEquals(1, vm.state.value.header.linkCount)
+        assertEquals(0, vm.state.value.header.unreadCount)
+    }
+
+    @Test
+    fun deletedLinkLeavesRowsAndCountsDrop() = runTest {
+        val vm = newViewModel(link("a"), link("b", isRead = true))
+        store.delete("a")
+        advanceUntilIdle()
+        assertEquals(listOf("b"), vm.state.value.rows.map { it.url })
+        assertEquals(1, vm.state.value.header.linkCount)
+        assertEquals(0, vm.state.value.header.unreadCount)
     }
 }

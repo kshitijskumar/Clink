@@ -26,8 +26,16 @@ class SqlDelightSavedLinkStore(
     override fun watchAll(): Flow<List<SavedLink>> =
         queries.selectAll().asFlow().mapToList(io).map { rows -> rows.map { it.toSavedLink() } }
 
-    override suspend fun markRead(url: String) {
-        withContext(io) { queries.markReadByUrl(url) }
+    override suspend fun setRead(url: String, read: Boolean) {
+        withContext(io) { queries.setReadByUrl(isRead = read, url = url) }
+    }
+
+    override suspend fun move(url: String, groupId: String?) {
+        withContext(io) { queries.setGroupByUrl(groupId = groupId, url = url) }
+    }
+
+    override suspend fun delete(url: String) {
+        withContext(io) { queries.deleteByUrl(url) }
     }
 
     override suspend fun setNote(url: String, note: String?) {

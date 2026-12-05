@@ -6,7 +6,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.mvi.MviViewModel
+import org.example.clink.core.ui.INBOX_NAME
 import org.example.clink.core.ui.LINK_COPIED_MESSAGE
+import org.example.clink.core.ui.LINK_DELETED_MESSAGE
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.savedDate
@@ -24,13 +26,14 @@ class LinkDetailViewModel(
 ) : MviViewModel<LinkDetailState, LinkDetailIntent, LinkDetailEffect>(LinkDetailState(url = url)) {
     private var baseline: String? = null
     private var resumed = false
+    private var deleting = false
 
     init {
         viewModelScope.launch {
             store.watchAll().collect { all ->
                 val link = all.firstOrNull { it.url == url }
                 if (link == null) {
-                    sendEffect(LinkDetailEffect.Close)
+                    if (!deleting) sendEffect(LinkDetailEffect.Close)
                     return@collect
                 }
                 val untouched = !state.value.loaded || normalised(state.value.note) == baseline
@@ -40,7 +43,7 @@ class LinkDetailViewModel(
                         loaded = true,
                         letter = letterOf(link.domain),
                         title = link.title,
-                        groupName = link.groupId?.let { groups.byId(it) }?.name,
+                        groupName = link.groupId?.let { groups.byId(it) }?.name ?: INBOX_NAME,
                         sourceApp = link.senderApp,
                         read = link.isRead,
                         savedText = "${savedDate(link.savedAt, timeZone)} · ${if (link.isRead) "Read" else "Unread"}",
@@ -54,9 +57,16 @@ class LinkDetailViewModel(
     override suspend fun handleIntent(intent: LinkDetailIntent) {
         when (intent) {
             LinkDetailIntent.OpenTapped -> if (resumed) {
-                if (actions.open(url)) store.markRead(url) else sendEffect(LinkDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+                if (actions.open(url)) store.setRead(url, true) else sendEffect(LinkDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
             LinkDetailIntent.ShareTapped -> if (resumed) actions.share(url, state.value.title)
+            LinkDetailIntent.GroupTapped -> if (resumed) sendEffect(LinkDetailEffect.OpenGroupPicker)
+            LinkDetailIntent.DeleteTapped -> if (resumed && !deleting) {
+                deleting = true
+                store.delete(url)
+                sendEffect(LinkDetailEffect.ShowMessage(LINK_DELETED_MESSAGE))
+                sendEffect(LinkDetailEffect.Close)
+            }
             LinkDetailIntent.BackTapped -> if (resumed) sendEffect(LinkDetailEffect.Close)
             LinkDetailIntent.CopyTapped -> {
                 actions.copy(url)

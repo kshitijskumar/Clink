@@ -65,7 +65,7 @@ import org.jetbrains.compose.resources.vectorResource
 fun GroupDetailScreen(
     viewModel: GroupDetailViewModel,
     onBack: () -> Unit,
-    onOpenLinkDetails: (String) -> Unit,
+    onOpenLinkOptions: (String) -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -75,7 +75,7 @@ fun GroupDetailScreen(
     CollectEffects(viewModel.effects) {
         when (it) {
             is GroupDetailEffect.ShowMessage -> showMessage(it.text)
-            is GroupDetailEffect.OpenLinkDetails -> onOpenLinkDetails(it.url)
+            is GroupDetailEffect.OpenLinkOptions -> onOpenLinkOptions(it.url)
         }
     }
 

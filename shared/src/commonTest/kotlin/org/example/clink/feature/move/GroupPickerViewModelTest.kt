@@ -1,0 +1,224 @@
+package org.example.clink.feature.move
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.SavedLink
+import org.example.clink.data.links.SavedLinkStore
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+
+private class FakeSavedLinkStore : SavedLinkStore {
+    val links = MutableStateFlow<List<SavedLink>>(emptyList())
+    var silent = false
+    val moveCalls = mutableListOf<Pair<String, String?>>()
+
+    override fun watchAll(): Flow<List<SavedLink>> = if (silent) emptyFlow() else links
+
+    override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
+
+    override suspend fun setRead(url: String, read: Boolean) = error("not used")
+
+    override suspend fun move(url: String, groupId: String?) {
+        moveCalls += url to groupId
+        links.value = links.value.map { if (it.url == url) it.copy(groupId = groupId) else it }
+    }
+
+    override suspend fun delete(url: String) = error("not used")
+
+    override suspend fun setNote(url: String, note: String?) = error("not used")
+
+    override suspend fun save(
+        url: String,
+        title: String,
+        domain: String,
+        senderApp: String?,
+        groupId: String?,
+        note: String?,
+    ) = error("not used")
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GroupPickerViewModelTest {
+    private val url = "https://example.com/a"
+    private val store = FakeSavedLinkStore()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun link(u: String, groupId: String?) = SavedLink(
+        u, "Some title", "blog.example.dev", null, groupId, null, Instant.parse("2026-11-24T10:00:00Z"), false,
+    )
+
+    private fun TestScope.newViewModel(groupId: String? = "dev-reads"): GroupPickerViewModel {
+        store.links.value = listOf(
+            link(url, groupId),
+            link("b", "dev-reads"),
+            link("c", "recipes"),
+            link("d", "recipes"),
+        )
+        val vm = GroupPickerViewModel(url, store, FixedGroups)
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun TestScope.send(vm: GroupPickerViewModel, intent: GroupPickerIntent) {
+        vm.onIntent(intent)
+        advanceUntilIdle()
+    }
+
+    private fun TestScope.drainEffects(vm: GroupPickerViewModel): List<GroupPickerEffect> {
+        val effects = mutableListOf<GroupPickerEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        return effects
+    }
+
+    private fun GroupPickerViewModel.selectedId() = state.value.rows.single { it.selected }.groupId
+
+    @Test
+    fun rowsAreGroupsInOrderThenInbox() = runTest {
+        val s = newViewModel().state.value
+        assertEquals(listOf("Recipes", "Dev reads", "Games", "Inbox"), s.rows.map { it.name })
+        assertEquals(listOf('R', 'D', 'G', 'I'), s.rows.map { it.letter })
+        assertEquals("Some title", s.title)
+        assertEquals("Keep in Dev reads", s.cta)
+        assertEquals("Current group · 2 links", s.rows.single { it.name == "Dev reads" }.subtitle)
+    }
+
+    @Test
+    fun subtitlesShowCurrentCountsAndNoGroup() = runTest {
+        val s = newViewModel().state.value
+        assertEquals(
+            listOf("2 links", "Current group · 2 links", "0 links", "No group"),
+            s.rows.map { it.subtitle },
+        )
+    }
+
+    @Test
+    fun singularLinkCount() = runTest {
+        store.links.value = listOf(link(url, "games"))
+        val vm = GroupPickerViewModel(url, store, FixedGroups)
+        advanceUntilIdle()
+        assertEquals("Current group · 1 link", vm.state.value.rows.single { it.groupId == "games" }.subtitle)
+    }
+
+    @Test
+    fun inboxLinkKeepsNoGroupSubtitleAndIsSelected() = runTest {
+        val vm = newViewModel(groupId = null)
+        val inbox = vm.state.value.rows.last()
+        assertEquals("No group", inbox.subtitle)
+        assertEquals(true, inbox.selected)
+        assertEquals("Keep in Inbox", vm.state.value.cta)
+    }
+
+    @Test
+    fun unknownGroupIsTreatedAsInbox() = runTest {
+        val vm = newViewModel(groupId = "nope")
+        assertEquals(null, vm.selectedId())
+        assertEquals("Keep in Inbox", vm.state.value.cta)
+    }
+
+    @Test
+    fun preselectsCurrentGroup() = runTest {
+        val vm = newViewModel()
+        assertEquals("dev-reads", vm.selectedId())
+        assertEquals("Keep in Dev reads", vm.state.value.cta)
+    }
+
+    @Test
+    fun pickAndConfirmDoNothingBeforeFirstEmission() = runTest {
+        store.silent = true
+        val vm = GroupPickerViewModel(url, store, FixedGroups)
+        advanceUntilIdle()
+        send(vm, GroupPickerIntent.Pick("games"))
+        send(vm, GroupPickerIntent.Confirm)
+        assertEquals(emptyList(), store.moveCalls)
+        assertEquals(emptyList(), drainEffects(vm))
+    }
+
+    @Test
+    fun pickChangesCtaAndPickingCurrentRestoresKeep() = runTest {
+        val vm = newViewModel()
+        send(vm, GroupPickerIntent.Pick("games"))
+        assertEquals("games", vm.selectedId())
+        assertEquals("Move to Games", vm.state.value.cta)
+        send(vm, GroupPickerIntent.Pick("dev-reads"))
+        assertEquals("Keep in Dev reads", vm.state.value.cta)
+    }
+
+    @Test
+    fun confirmOnCurrentGroupDoesNotMove() = runTest {
+        val vm = newViewModel()
+        send(vm, GroupPickerIntent.Confirm)
+        assertEquals(emptyList(), store.moveCalls)
+        assertEquals(listOf(GroupPickerEffect.Hide, GroupPickerEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun confirmOnOtherGroupMovesAndShowsMessage() = runTest {
+        val vm = newViewModel()
+        send(vm, GroupPickerIntent.Pick("games"))
+        send(vm, GroupPickerIntent.Confirm)
+        assertEquals(listOf<Pair<String, String?>>(url to "games"), store.moveCalls)
+        assertEquals(
+            listOf(GroupPickerEffect.Hide, GroupPickerEffect.ShowMessage("Moved to Games"), GroupPickerEffect.Close),
+            drainEffects(vm),
+        )
+    }
+
+    @Test
+    fun confirmOnInboxMovesToNull() = runTest {
+        val vm = newViewModel()
+        send(vm, GroupPickerIntent.Pick(null))
+        assertEquals("Move to Inbox", vm.state.value.cta)
+        send(vm, GroupPickerIntent.Confirm)
+        assertEquals(listOf<Pair<String, String?>>(url to null), store.moveCalls)
+        assertEquals(
+            listOf(GroupPickerEffect.Hide, GroupPickerEffect.ShowMessage("Moved to Inbox"), GroupPickerEffect.Close),
+            drainEffects(vm),
+        )
+    }
+
+    @Test
+    fun countsUpdateOnEmissionAndSelectionIsKept() = runTest {
+        val vm = newViewModel()
+        send(vm, GroupPickerIntent.Pick("games"))
+        store.links.value = store.links.value + link("e", "games")
+        advanceUntilIdle()
+        assertEquals("games", vm.selectedId())
+        assertEquals("1 link", vm.state.value.rows.single { it.groupId == "games" }.subtitle)
+    }
+
+    @Test
+    fun linkRemovedWhileOpenCloses() = runTest {
+        val vm = newViewModel()
+        store.links.value = emptyList()
+        advanceUntilIdle()
+        assertEquals(listOf(GroupPickerEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun dismissCloses() = runTest {
+        val vm = newViewModel()
+        send(vm, GroupPickerIntent.Dismiss)
+        assertEquals(listOf(GroupPickerEffect.Close), drainEffects(vm))
+    }
+}

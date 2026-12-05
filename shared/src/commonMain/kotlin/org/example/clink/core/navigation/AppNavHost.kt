@@ -1,6 +1,10 @@
 package org.example.clink.core.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -33,24 +37,33 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         }
         composable<GroupDetailRoute> { entry ->
             val id = entry.toRoute<GroupDetailRoute>().groupId
+            var sheet by remember { mutableStateOf<LinkSheet?>(null) }
             GroupDetailScreen(
                 viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.groups, container.clock, container.linkActions) },
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
-                onOpenLinkDetails = { if (entry.isResumed()) nav.navigate(LinkDetailRoute(it)) },
+                onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
                 showMessage = showMessage,
+            )
+            LinkSheetHost(
+                sheet, { sheet = it }, container, showMessage,
+                onEditNote = { if (entry.isResumed()) nav.navigate(LinkDetailRoute(it, focusNote = true)) },
             )
         }
         composable<LinkDetailRoute> { entry ->
-            val url = entry.toRoute<LinkDetailRoute>().url
+            val route = entry.toRoute<LinkDetailRoute>()
+            var sheet by remember { mutableStateOf<LinkSheet?>(null) }
             LinkDetailScreen(
                 viewModel {
                     LinkDetailViewModel(
-                        url, container.savedLinkStore, container.groups, TimeZone.currentSystemDefault(), container.linkActions,
+                        route.url, container.savedLinkStore, container.groups, TimeZone.currentSystemDefault(), container.linkActions,
                     )
                 },
+                focusNote = route.focusNote,
                 onClose = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
+                onOpenGroupPicker = { sheet = LinkSheet.Picker(route.url) },
                 showMessage = showMessage,
             )
+            LinkSheetHost(sheet, { sheet = it }, container, showMessage, onEditNote = {})
         }
     }
 }

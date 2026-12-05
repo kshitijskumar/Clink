@@ -29,16 +29,28 @@ import kotlin.time.Instant
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
-    val markedRead = mutableListOf<String>()
+    val readCalls = mutableListOf<Pair<String, Boolean>>()
+    val moveCalls = mutableListOf<Pair<String, String?>>()
+    val deleteCalls = mutableListOf<String>()
     val noteCalls = mutableListOf<Pair<String, String?>>()
 
     override fun watchAll(): Flow<List<SavedLink>> = links
 
     override suspend fun findByUrl(url: String): SavedLink? = links.value.firstOrNull { it.url == url }
 
-    override suspend fun markRead(url: String) {
-        markedRead += url
-        links.value = links.value.map { if (it.url == url) it.copy(isRead = true) else it }
+    override suspend fun setRead(url: String, read: Boolean) {
+        readCalls += url to read
+        links.value = links.value.map { if (it.url == url) it.copy(isRead = read) else it }
+    }
+
+    override suspend fun move(url: String, groupId: String?) {
+        moveCalls += url to groupId
+        links.value = links.value.map { if (it.url == url) it.copy(groupId = groupId) else it }
+    }
+
+    override suspend fun delete(url: String) {
+        deleteCalls += url
+        links.value = links.value.filterNot { it.url == url }
     }
 
     var setNoteGate: CompletableDeferred<Unit>? = null
@@ -150,9 +162,50 @@ class LinkDetailViewModelTest {
     }
 
     @Test
-    fun missingOrUnknownGroupHidesGroupName() = runTest {
-        assertNull(newViewModel(link(groupId = null)).state.value.groupName)
-        assertNull(newViewModel(link(groupId = "nope")).state.value.groupName)
+    fun missingOrUnknownGroupShowsInbox() = runTest {
+        assertEquals("Inbox", newViewModel(link(groupId = null)).state.value.groupName)
+        assertEquals("Inbox", newViewModel(link(groupId = "nope")).state.value.groupName)
+    }
+
+    @Test
+    fun groupNameFollowsStoreAfterMove() = runTest {
+        val vm = newViewModel(link())
+        store.move(url, "games")
+        advanceUntilIdle()
+        assertEquals("Games", vm.state.value.groupName)
+        store.move(url, null)
+        advanceUntilIdle()
+        assertEquals("Inbox", vm.state.value.groupName)
+    }
+
+    @Test
+    fun groupTappedOpensPickerOnlyWhenResumed() = runTest {
+        val vm = newViewModel(link())
+        send(vm, LinkDetailIntent.GroupTapped)
+        assertEquals(emptyList(), drainEffects(vm))
+        send(vm, LinkDetailIntent.Resumed)
+        send(vm, LinkDetailIntent.GroupTapped)
+        assertEquals(listOf<LinkDetailEffect>(LinkDetailEffect.OpenGroupPicker), drainEffects(vm))
+    }
+
+    @Test
+    fun deleteRemovesLinkThenShowsMessageAndClosesOnce() = runTest {
+        val vm = newViewModel(link())
+        send(vm, LinkDetailIntent.Resumed)
+        send(vm, LinkDetailIntent.DeleteTapped)
+        send(vm, LinkDetailIntent.DeleteTapped)
+        assertEquals(listOf(url), store.deleteCalls)
+        assertEquals(
+            listOf(LinkDetailEffect.ShowMessage("Link deleted"), LinkDetailEffect.Close),
+            drainEffects(vm),
+        )
+    }
+
+    @Test
+    fun deleteIgnoredBeforeResumed() = runTest {
+        val vm = newViewModel(link())
+        send(vm, LinkDetailIntent.DeleteTapped)
+        assertEquals(emptyList(), store.deleteCalls)
     }
 
     @Test
@@ -166,7 +219,7 @@ class LinkDetailViewModelTest {
         send(vm, LinkDetailIntent.Resumed)
         send(vm, LinkDetailIntent.OpenTapped)
         assertEquals(listOf(url), actions.opened)
-        assertEquals(listOf(url), store.markedRead)
+        assertEquals(listOf(url to true), store.readCalls)
         assertEquals("24 Nov 2026 · Read", vm.state.value.savedText)
         assertEquals(true, vm.state.value.read)
     }
@@ -178,7 +231,7 @@ class LinkDetailViewModelTest {
         send(vm, LinkDetailIntent.Resumed)
         send(vm, LinkDetailIntent.OpenTapped)
         assertEquals(listOf<LinkDetailEffect>(LinkDetailEffect.ShowMessage("Couldn't open this link")), drainEffects(vm))
-        assertEquals(emptyList(), store.markedRead)
+        assertEquals(emptyList(), store.readCalls)
     }
 
     @Test
