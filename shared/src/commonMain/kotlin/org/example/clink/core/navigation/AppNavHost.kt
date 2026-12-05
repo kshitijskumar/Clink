@@ -20,6 +20,9 @@ import org.example.clink.feature.group.GroupDetailViewModel
 import org.example.clink.feature.home.HomeRoute
 import org.example.clink.feature.home.HomeScreen
 import org.example.clink.feature.home.HomeViewModel
+import org.example.clink.feature.inbox.InboxRoute
+import org.example.clink.feature.inbox.InboxScreen
+import org.example.clink.feature.inbox.InboxViewModel
 import org.example.clink.feature.link.LinkDetailRoute
 import org.example.clink.feature.link.LinkDetailScreen
 import org.example.clink.feature.link.LinkDetailViewModel
@@ -32,6 +35,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             HomeScreen(
                 viewModel { HomeViewModel(container.savedLinkStore, container.groups, container.clock, container.linkActions) },
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
+                onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
                 showMessage = showMessage,
             )
         }
@@ -42,6 +46,20 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                 viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.groups, container.clock, container.linkActions) },
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
                 onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
+                showMessage = showMessage,
+            )
+            LinkSheetHost(
+                sheet, { sheet = it }, container, showMessage,
+                onEditNote = { if (entry.isResumed()) nav.navigate(LinkDetailRoute(it, focusNote = true)) },
+            )
+        }
+        composable<InboxRoute> { entry ->
+            var sheet by remember { mutableStateOf<LinkSheet?>(null) }
+            InboxScreen(
+                viewModel { InboxViewModel(container.savedLinkStore, container.groups, container.clock, container.linkActions) },
+                onBack = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
+                onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
+                onOpenGroupPicker = { sheet = LinkSheet.Picker(it) },
                 showMessage = showMessage,
             )
             LinkSheetHost(

@@ -1,6 +1,7 @@
 package org.example.clink.feature.group
 
 import androidx.compose.ui.graphics.Color
+import org.example.clink.core.ui.LinkRow
 
 enum class LinkFilter { All, Unread }
 
@@ -14,15 +15,6 @@ data class GroupHeader(
     val linkCount: Int,
     val unreadCount: Int,
     val summary: String,
-)
-
-data class LinkRow(
-    val url: String,
-    val title: String,
-    val meta: String,
-    val letter: Char,
-    val note: String?,
-    val unread: Boolean,
 )
 
 data class GroupDetailState(

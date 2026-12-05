@@ -405,4 +405,30 @@ class HomeViewModelTest {
         send(vm, HomeIntent.ResultTapped("a"))
         assertEquals(listOf("a"), actions.opened)
     }
+
+    @Test
+    fun inboxTappedWhenResumedOpensInbox() = runTest {
+        val vm = newViewModel(link("a", groupId = null))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.InboxTapped)
+        val effects = mutableListOf<HomeEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<HomeEffect>(HomeEffect.OpenInbox), effects)
+    }
+
+    @Test
+    fun inboxTappedWhenNotResumedIsIgnored() = runTest {
+        val vm = newViewModel(link("a", groupId = null))
+        send(vm, HomeIntent.InboxTapped)
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.Paused)
+        send(vm, HomeIntent.InboxTapped)
+        val effects = mutableListOf<HomeEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(emptyList(), effects)
+    }
 }
