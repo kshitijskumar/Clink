@@ -47,10 +47,10 @@ class InboxViewModel(
 
     private suspend fun accept(url: String) {
         if (url in filing) return
-        val s = state.value.rows.firstOrNull { it.link.url == url }?.suggestion ?: return
+        val suggestion = state.value.rows.firstOrNull { it.link.url == url }?.suggestion ?: return
         filing += url
-        store.move(url, s.groupId)
-        sendEffect(InboxEffect.ShowMessage(movedMessage(s.name)))
+        store.move(url, suggestion.groupId)
+        sendEffect(InboxEffect.ShowMessage(movedMessage(suggestion.name)))
     }
 
     private fun refresh() {
