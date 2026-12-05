@@ -16,3 +16,8 @@
   do not call navigation callbacks directly from clicks. Why: view-model tests
   then cover navigation, including the guard that ignores taps while the
   screen is not resumed.
+- A `when` whose subject is a sealed type or an enum lists every case and has
+  no `else` branch. Cases that share a body go on one branch, separated by
+  commas. Why: adding a new case then fails to compile at every `when` that
+  has to handle it, instead of silently falling into `else`. (A `when`
+  without a subject, over plain conditions, still ends in `else`.)
