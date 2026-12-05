@@ -35,26 +35,22 @@ class InboxViewModel(
                 refresh()
             }
             InboxIntent.Paused -> resumed = false
-            else -> if (resumed) handleResumed(intent)
+            is InboxIntent.LinkTapped -> if (resumed) {
+                if (actions.open(intent.url)) store.setRead(intent.url, true) else sendEffect(InboxEffect.ShowMessage(OPEN_FAILED_MESSAGE))
+            }
+            is InboxIntent.LinkOptionsRequested -> if (resumed) sendEffect(InboxEffect.OpenLinkOptions(intent.url))
+            is InboxIntent.ChooseGroupRequested -> if (resumed) sendEffect(InboxEffect.OpenGroupPicker(intent.url))
+            InboxIntent.BackTapped -> if (resumed) sendEffect(InboxEffect.Close)
+            is InboxIntent.SuggestionAccepted -> if (resumed) accept(intent.url)
         }
     }
 
-    private suspend fun handleResumed(intent: InboxIntent) {
-        when (intent) {
-            is InboxIntent.LinkTapped ->
-                if (actions.open(intent.url)) store.setRead(intent.url, true) else sendEffect(InboxEffect.ShowMessage(OPEN_FAILED_MESSAGE))
-            is InboxIntent.LinkOptionsRequested -> sendEffect(InboxEffect.OpenLinkOptions(intent.url))
-            is InboxIntent.ChooseGroupRequested -> sendEffect(InboxEffect.OpenGroupPicker(intent.url))
-            InboxIntent.BackTapped -> sendEffect(InboxEffect.Close)
-            is InboxIntent.SuggestionAccepted -> {
-                if (intent.url in filing) return
-                val s = state.value.rows.firstOrNull { it.link.url == intent.url }?.suggestion ?: return
-                filing += intent.url
-                store.move(intent.url, s.groupId)
-                sendEffect(InboxEffect.ShowMessage(movedMessage(s.name)))
-            }
-            InboxIntent.Resumed, InboxIntent.Paused -> Unit
-        }
+    private suspend fun accept(url: String) {
+        if (url in filing) return
+        val s = state.value.rows.firstOrNull { it.link.url == url }?.suggestion ?: return
+        filing += url
+        store.move(url, s.groupId)
+        sendEffect(InboxEffect.ShowMessage(movedMessage(s.name)))
     }
 
     private fun refresh() {
