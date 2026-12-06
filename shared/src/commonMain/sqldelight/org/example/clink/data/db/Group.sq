@@ -1,0 +1,15 @@
+CREATE TABLE GroupEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    colour TEXT NOT NULL,
+    createdAtEpochMillis INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM GroupEntity;
+
+insert:
+INSERT INTO GroupEntity(id, name, colour, createdAtEpochMillis) VALUES (?, ?, ?, ?);
+
+update:
+UPDATE GroupEntity SET name = :name, colour = :colour WHERE id = :id;

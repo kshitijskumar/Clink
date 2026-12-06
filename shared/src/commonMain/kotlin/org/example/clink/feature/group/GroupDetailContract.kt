@@ -10,6 +10,7 @@ enum class GroupEmptyState { None, NoLinks, AllCaughtUp }
 data class GroupHeader(
     val id: String,
     val name: String,
+    val countText: String,
     val letter: Char,
     val tint: Color,
     val linkCount: Int,
@@ -18,7 +19,7 @@ data class GroupHeader(
 )
 
 data class GroupDetailState(
-    val header: GroupHeader,
+    val header: GroupHeader? = null,
     val filter: LinkFilter = LinkFilter.All,
     val rows: List<LinkRow> = emptyList(),
     val empty: GroupEmptyState = GroupEmptyState.None,
@@ -28,6 +29,8 @@ sealed interface GroupDetailIntent {
     data class FilterPicked(val filter: LinkFilter) : GroupDetailIntent
     data class LinkTapped(val url: String) : GroupDetailIntent
     data class LinkOptionsRequested(val url: String) : GroupDetailIntent
+    data object MoreTapped : GroupDetailIntent
+    data object RenameTapped : GroupDetailIntent
     data object Resumed : GroupDetailIntent
     data object Paused : GroupDetailIntent
 }
@@ -35,4 +38,6 @@ sealed interface GroupDetailIntent {
 sealed interface GroupDetailEffect {
     data class ShowMessage(val text: String) : GroupDetailEffect
     data class OpenLinkOptions(val url: String) : GroupDetailEffect
+    data object OpenGroupOptions : GroupDetailEffect
+    data class OpenEditGroup(val groupId: String) : GroupDetailEffect
 }

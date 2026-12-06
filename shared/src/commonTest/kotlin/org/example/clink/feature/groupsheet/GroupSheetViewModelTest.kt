@@ -1,0 +1,340 @@
+package org.example.clink.feature.groupsheet
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.TestGroups
+import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.observeGroupsOf
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GroupSheetViewModelTest {
+    private val groupStore = FakeGroupStore()
+    private val seed = 7
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.newViewModel(mode: GroupSheetMode = GroupSheetMode.Create): GroupSheetViewModel {
+        val vm = GroupSheetViewModel(mode, observeGroupsOf(groupStore), groupStore, Random(seed))
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun TestScope.send(vm: GroupSheetViewModel, intent: GroupSheetIntent) {
+        vm.onIntent(intent)
+        advanceUntilIdle()
+    }
+
+    private fun TestScope.type(vm: GroupSheetViewModel, text: String) = send(vm, GroupSheetIntent.NameChanged(text))
+
+    private fun TestScope.effectsOf(vm: GroupSheetViewModel): List<GroupSheetEffect> {
+        val received = mutableListOf<GroupSheetEffect>()
+        val job = launch { vm.effects.collect { received += it } }
+        advanceUntilIdle()
+        job.cancel()
+        return received
+    }
+
+    @Test
+    fun createStartsWithRandomColourAndCreateWording() = runTest {
+        val vm = newViewModel()
+        val s = vm.state.value
+        assertEquals(GroupColour.entries.random(Random(seed)), s.draft.colour)
+        assertEquals("New group", s.title)
+        assertEquals("Create group", s.cta)
+        assertEquals("", s.draft.name)
+        assertTrue(s.loaded)
+        assertFalse(s.canSubmit)
+    }
+
+    @Test
+    fun defaultColourFollowsTheInjectedRandom() = runTest {
+        (1..6).forEach { seed ->
+            val vm = GroupSheetViewModel(GroupSheetMode.Create, observeGroupsOf(groupStore), groupStore, Random(seed))
+            advanceUntilIdle()
+            assertEquals(GroupColour.entries.random(Random(seed)), vm.state.value.draft.colour, "seed $seed")
+        }
+    }
+
+    @Test
+    fun blankOrSpacesOnlyNamesDisableSubmit() = runTest {
+        val vm = newViewModel()
+        type(vm, "")
+        assertFalse(vm.state.value.canSubmit)
+        type(vm, "   ")
+        assertFalse(vm.state.value.canSubmit)
+        type(vm, "Books")
+        assertTrue(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun nameIsTrimmedWhenStored() = runTest {
+        val vm = newViewModel()
+        type(vm, " Books ")
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals("Books", groupStore.createCalls.single().first)
+    }
+
+    @Test
+    fun inputLongerThanFortyIsCutToForty() = runTest {
+        val vm = newViewModel()
+        type(vm, "x".repeat(55))
+        assertEquals("x".repeat(40), vm.state.value.draft.name)
+    }
+
+    @Test
+    fun capDoesNotSplitASurrogatePair() = runTest {
+        val vm = newViewModel()
+        type(vm, "a".repeat(39) + "\uD83D\uDE00")
+        assertEquals("a".repeat(39), vm.state.value.draft.name)
+    }
+
+    @Test
+    fun markFollowsFirstLetter() = runTest {
+        val vm = newViewModel()
+        listOf("games" to 'G', "2048 game" to 'G', "🎮" to '#', "" to '#', "élan" to 'É').forEach { (name, mark) ->
+            type(vm, name)
+            assertEquals(mark, vm.state.value.mark, name)
+        }
+    }
+
+    @Test
+    fun duplicateIgnoringCaseShowsErrorAndBlocksSubmit() = runTest {
+        val vm = newViewModel()
+        type(vm, "recipes")
+        assertEquals("You already have a group called Recipes", vm.state.value.error)
+        assertFalse(vm.state.value.canSubmit)
+        type(vm, "recipes2")
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun createSuccessStoresTrimmedNameAndOpensGroup() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books ")
+        send(vm, GroupSheetIntent.ColourPicked(GroupColour.Rose))
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(listOf("Books" to GroupColour.Rose), groupStore.createCalls)
+        assertNull(vm.state.value.error)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenGroup("new-group")), effectsOf(vm))
+    }
+
+    @Test
+    fun createFailureKeepsSheetOpenWithoutMessage() = runTest {
+        groupStore.failWrites = true
+        val vm = newViewModel()
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(emptyList(), effectsOf(vm))
+        assertTrue(vm.state.value.canSubmit)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun editFailureKeepsSheetOpenWithoutMessage() = runTest {
+        groupStore.failWrites = true
+        val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+        type(vm, "Cooking")
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(1, groupStore.updateCalls.size)
+        assertEquals(emptyList(), effectsOf(vm))
+        assertTrue(vm.state.value.canSubmit)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun doubleSubmitCallsStoreOnce() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books")
+        vm.onIntent(GroupSheetIntent.Submit)
+        vm.onIntent(GroupSheetIntent.Submit)
+        advanceUntilIdle()
+        assertEquals(1, groupStore.createCalls.size)
+    }
+
+    @Test
+    fun editIsPrefilledAndNeedsAChange() = runTest {
+        val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+        val s = vm.state.value
+        assertEquals("Edit group", s.title)
+        assertEquals("Save", s.cta)
+        assertEquals("Recipes", s.draft.name)
+        assertEquals(GroupColour.Peach, s.draft.colour)
+        assertFalse(s.canSubmit)
+        type(vm, "Recipes ")
+        assertFalse(vm.state.value.canSubmit)
+        type(vm, "Recipes!")
+        assertTrue(vm.state.value.canSubmit)
+        type(vm, "Recipes")
+        send(vm, GroupSheetIntent.ColourPicked(GroupColour.Mint))
+        assertTrue(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun editAllowsCaseOnlyRenameAndBlocksOtherGroupsName() = runTest {
+        val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+        type(vm, "RECIPES")
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.canSubmit)
+        type(vm, "games")
+        assertEquals("You already have a group called Games", vm.state.value.error)
+        assertFalse(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun editSuccessUpdatesAndCloses() = runTest {
+        val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+        type(vm, " Cooking ")
+        send(vm, GroupSheetIntent.ColourPicked(GroupColour.Lilac))
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(listOf(Triple("recipes", "Cooking", GroupColour.Lilac)), groupStore.updateCalls)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+    }
+
+    @Test
+    fun dismissClosesAndTouchesNothing() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Dismiss)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(emptyList(), groupStore.createCalls)
+        assertEquals(emptyList(), groupStore.updateCalls)
+    }
+
+    private class GatedGroupStore : GroupStore {
+        val gate = CompletableDeferred<Unit>()
+        var fail = false
+        var createCalls = 0
+        var updateCalls = 0
+
+        override fun watchAll(): Flow<List<LinkGroup>> = flowOf(TestGroups)
+
+        override suspend fun create(name: String, colour: GroupColour): String {
+            createCalls++
+            gate.await()
+            if (fail) error("write failed")
+            return "made"
+        }
+
+        override suspend fun update(id: String, name: String, colour: GroupColour) {
+            updateCalls++
+            gate.await()
+            if (fail) error("write failed")
+        }
+    }
+
+    private fun TestScope.gatedViewModel(store: GatedGroupStore, mode: GroupSheetMode): GroupSheetViewModel {
+        val vm = GroupSheetViewModel(mode, ObserveGroups(store), store, Random(seed))
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun dismissDuringCreateThenSuccessOpensTheGroup() = runTest {
+        val store = GatedGroupStore()
+        val vm = gatedViewModel(store, GroupSheetMode.Create)
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenGroup("made")), effectsOf(vm))
+        assertEquals(1, store.createCalls)
+    }
+
+    @Test
+    fun dismissDuringCreateThenFailureCloses() = runTest {
+        val store = GatedGroupStore().apply { fail = true }
+        val vm = gatedViewModel(store, GroupSheetMode.Create)
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.createCalls)
+    }
+
+    @Test
+    fun submitAfterDismissCreatesNothing() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Dismiss)
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(emptyList(), groupStore.createCalls)
+    }
+
+    @Test
+    fun submitAfterDismissedFailedCreateCreatesNothingMore() = runTest {
+        val store = GatedGroupStore().apply { fail = true }
+        val vm = gatedViewModel(store, GroupSheetMode.Create)
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        send(vm, GroupSheetIntent.NameChanged("Books 2"))
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.createCalls)
+    }
+
+    @Test
+    fun dismissDuringEditThenFailureCloses() = runTest {
+        val store = GatedGroupStore().apply { fail = true }
+        val vm = gatedViewModel(store, GroupSheetMode.Edit("recipes"))
+        type(vm, "Cooking")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.updateCalls)
+    }
+
+    @Test
+    fun dismissDuringEditThenSuccessCloses() = runTest {
+        val store = GatedGroupStore()
+        val vm = gatedViewModel(store, GroupSheetMode.Edit("recipes"))
+        type(vm, "Cooking")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.updateCalls)
+    }
+
+    @Test
+    fun groupCreatedElsewhereWhileOpenTriggersDuplicateCheck() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books")
+        assertTrue(vm.state.value.canSubmit)
+        groupStore.groups.value += LinkGroup("x", "books", GroupColour.Stone)
+        advanceUntilIdle()
+        assertEquals("You already have a group called books", vm.state.value.error)
+        assertFalse(vm.state.value.canSubmit)
+    }
+}

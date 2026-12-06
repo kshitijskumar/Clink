@@ -81,6 +81,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenGroup: (String) -> Unit,
     onOpenInbox: () -> Unit,
+    onNewGroup: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -91,6 +92,7 @@ fun HomeScreen(
         when (it) {
             is HomeEffect.ShowMessage -> showMessage(it.text)
             HomeEffect.OpenInbox -> onOpenInbox()
+            HomeEffect.OpenNewGroup -> onNewGroup()
         }
     }
 
@@ -102,7 +104,7 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize().background(ScreenBg)) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
-            HomeLibrary.Empty -> WelcomeContent(inter, grotesk)
+            HomeLibrary.Empty -> WelcomeContent(inter, grotesk, viewModel::onIntent)
             HomeLibrary.Links -> LinksContent(state, inter, grotesk, onOpenGroup, viewModel::onIntent)
         }
     }
@@ -132,7 +134,7 @@ private fun LinksContent(
                         letterSpacing = (-0.5).sp, color = Ink,
                     ),
                 )
-                PlusButton()
+                PlusButton(onClick = { onIntent(HomeIntent.NewGroupTapped) })
             }
             SearchField(
                 query = state.query,
@@ -188,7 +190,7 @@ private fun LinksContent(
 }
 
 @Composable
-private fun WelcomeContent(inter: FontFamily, grotesk: FontFamily) {
+private fun WelcomeContent(inter: FontFamily, grotesk: FontFamily, onIntent: (HomeIntent) -> Unit) {
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 28.dp),
@@ -217,6 +219,16 @@ private fun WelcomeContent(inter: FontFamily, grotesk: FontFamily) {
             StepCard(1, "Tap Share in any app", "Social, browser, chat, video", inter)
             StepCard(2, "Choose Clink", "Pin it to the front of the share sheet", inter)
             StepCard(3, "Pick a group, or skip", "Unsorted links wait in the Inbox", inter)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(Accent)
+                .clickable { onIntent(HomeIntent.NewGroupTapped) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Create your first group",
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White),
+            )
         }
     }
 }
@@ -247,10 +259,10 @@ private fun StepCard(number: Int, title: String, hint: String, inter: FontFamily
 }
 
 @Composable
-private fun PlusButton() {
+private fun PlusButton(onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).background(Surface).border(1.dp, ControlBorder, CircleShape)
-            .clickable {},
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(vectorResource(Res.drawable.ic_plus), contentDescription = "New group", tint = Color.Unspecified, modifier = Modifier.size(20.dp))

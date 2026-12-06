@@ -7,6 +7,7 @@ import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
+import org.example.clink.data.links.GroupColour
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -29,13 +30,17 @@ private val SavedDateFormat = LocalDate.Format {
 internal fun savedDate(at: Instant, zone: TimeZone): String =
     SavedDateFormat.format(at.toLocalDateTime(zone).date)
 
-private val GroupTints = mapOf(
-    "recipes" to Color(0xFFF6E3CF),
-    "dev-reads" to Color(0xFFDDE3FA),
-    "games" to Color(0xFFD5EEE7),
-)
+internal val GroupColour.tint: Color
+    get() = when (this) {
+        GroupColour.Blue -> Color(0xFFDDE3FA)
+        GroupColour.Peach -> Color(0xFFF6E3CF)
+        GroupColour.Mint -> Color(0xFFD5EEE7)
+        GroupColour.Lilac -> Color(0xFFECE0F3)
+        GroupColour.Rose -> Color(0xFFF7DDE0)
+        GroupColour.Stone -> Color(0xFFE8E6DF)
+    }
 
-internal fun groupTint(groupId: String): Color = GroupTints[groupId] ?: TileBg
+internal fun groupMark(name: String): Char = name.firstOrNull { it.isLetter() }?.uppercaseChar() ?: '#'
 
 internal fun letterOf(domain: String): Char = domain.firstOrNull()?.uppercaseChar() ?: '?'
 

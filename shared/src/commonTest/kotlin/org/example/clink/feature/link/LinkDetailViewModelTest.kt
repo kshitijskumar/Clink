@@ -17,7 +17,7 @@ import kotlinx.coroutines.test.setMain
 import androidx.lifecycle.viewModelScope
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -119,7 +119,7 @@ class LinkDetailViewModelTest {
         timeZone: TimeZone = TimeZone.UTC,
     ): LinkDetailViewModel {
         store.links.value = links.toList()
-        val vm = LinkDetailViewModel(url, store, FixedGroups, timeZone, actions)
+        val vm = LinkDetailViewModel(url, store, observeGroupsOf(), timeZone, actions)
         advanceUntilIdle()
         return vm
     }
@@ -152,7 +152,7 @@ class LinkDetailViewModelTest {
 
     @Test
     fun notLoadedBeforeFirstEmission() = runTest {
-        val vm = LinkDetailViewModel(url, store, FixedGroups, TimeZone.UTC, actions)
+        val vm = LinkDetailViewModel(url, store, observeGroupsOf(), TimeZone.UTC, actions)
         assertEquals(false, vm.state.value.loaded)
     }
 
@@ -319,7 +319,7 @@ class LinkDetailViewModelTest {
     @Test
     fun missingLinkOnFirstEmissionCloses() = runTest {
         store.links.value = emptyList()
-        val vm = LinkDetailViewModel(url, store, FixedGroups, TimeZone.UTC, actions)
+        val vm = LinkDetailViewModel(url, store, observeGroupsOf(), TimeZone.UTC, actions)
         advanceUntilIdle()
         assertEquals(listOf<LinkDetailEffect>(LinkDetailEffect.Close), drainEffects(vm))
     }

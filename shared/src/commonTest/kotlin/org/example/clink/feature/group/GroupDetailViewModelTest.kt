@@ -13,7 +13,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -21,6 +23,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -87,6 +90,7 @@ class GroupDetailViewModelTest {
     private val now = Instant.fromEpochMilliseconds(1_000_000_000_000)
     private val clock = MutableClock(now)
     private val store = FakeSavedLinkStore()
+    private val groupStore = FakeGroupStore()
     private val actions = FakeLinkActions()
 
     @BeforeTest
@@ -108,7 +112,7 @@ class GroupDetailViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
         store.links.value = links.toList()
-        val vm = GroupDetailViewModel(groupId, store, FixedGroups, clock, actions)
+        val vm = GroupDetailViewModel(groupId, store, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -121,7 +125,7 @@ class GroupDetailViewModelTest {
     @Test
     fun headerShowsNameLetterAndTint() = runTest {
         val vm = newViewModel(link("a"))
-        val header = vm.state.value.header
+        val header = vm.state.value.header!!
         assertEquals("Recipes", header.name)
         assertEquals('R', header.letter)
         assertEquals(Color(0xFFF6E3CF), header.tint)
@@ -130,30 +134,85 @@ class GroupDetailViewModelTest {
     @Test
     fun summaryCountsLinksAndUnread() = runTest {
         val vm = newViewModel(link("a"), link("b"), link("c", isRead = true))
-        assertEquals("3 links · 2 unread", vm.state.value.header.summary)
-        assertEquals(3, vm.state.value.header.linkCount)
-        assertEquals(2, vm.state.value.header.unreadCount)
+        assertEquals("3 links · 2 unread", vm.state.value.header!!.summary)
+        assertEquals(3, vm.state.value.header!!.linkCount)
+        assertEquals(2, vm.state.value.header!!.unreadCount)
     }
 
     @Test
     fun summaryForSingleLinkAndAllRead() = runTest {
-        assertEquals("1 link · 1 unread", newViewModel(link("a")).state.value.header.summary)
-        assertEquals("1 link", newViewModel(link("a", isRead = true)).state.value.header.summary)
-        assertEquals("2 links", newViewModel(link("a", isRead = true), link("b", isRead = true)).state.value.header.summary)
+        assertEquals("1 link · 1 unread", newViewModel(link("a")).state.value.header!!.summary)
+        assertEquals("1 link", newViewModel(link("a", isRead = true)).state.value.header!!.summary)
+        assertEquals("2 links", newViewModel(link("a", isRead = true), link("b", isRead = true)).state.value.header!!.summary)
     }
 
     @Test
     fun summaryIsZeroLinksForEmptyGroup() = runTest {
-        assertEquals("0 links", newViewModel(link("a", groupId = "games")).state.value.header.summary)
+        assertEquals("0 links", newViewModel(link("a", groupId = "games")).state.value.header!!.summary)
     }
 
     @Test
-    fun summaryIsBlankBeforeFirstEmission() = runTest {
+    fun headerIsNullBeforeFirstEmission() = runTest {
         val vm = GroupDetailViewModel("recipes", object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = kotlinx.coroutines.flow.emptyFlow()
-        }, FixedGroups, clock, actions)
+        }, observeGroupsOf(), clock, actions)
         advanceUntilIdle()
-        assertEquals("", vm.state.value.header.summary)
+        assertNull(vm.state.value.header)
+    }
+
+    @Test
+    fun moreTappedWhenResumedSendsOpenGroupOptions() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        send(vm, GroupDetailIntent.MoreTapped)
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenGroupOptions), effects)
+        assertEquals("Recipes", vm.state.value.header!!.name)
+        assertEquals(1, vm.state.value.header!!.linkCount)
+        assertEquals("1 link", vm.state.value.header!!.countText)
+    }
+
+    @Test
+    fun moreTappedWhenNotResumedSendsNothing() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.MoreTapped)
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(emptyList(), effects)
+    }
+
+    @Test
+    fun renameTappedOpensEditor() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.RenameTapped)
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenEditGroup("recipes")), effects)
+    }
+
+    @Test
+    fun unknownGroupLeavesHeaderNullAfterEmission() = runTest {
+        val vm = newViewModel(link("a"), groupId = "missing")
+        assertNull(vm.state.value.header)
+        assertEquals(emptyList(), vm.state.value.rows)
+    }
+
+    @Test
+    fun headerFollowsRenameAndRecolour() = runTest {
+        val vm = newViewModel(link("a"))
+        groupStore.update("recipes", "Zeta", GroupColour.Rose)
+        advanceUntilIdle()
+        val header = vm.state.value.header!!
+        assertEquals("Zeta", header.name)
+        assertEquals('Z', header.letter)
+        assertEquals(Color(0xFFF7DDE0), header.tint)
     }
 
     @Test
@@ -166,7 +225,7 @@ class GroupDetailViewModelTest {
             link("unknown", groupId = "removed"),
         )
         assertEquals(listOf("new", "old"), vm.state.value.rows.map { it.url })
-        assertEquals(2, vm.state.value.header.linkCount)
+        assertEquals(2, vm.state.value.header!!.linkCount)
     }
 
     @Test
@@ -223,7 +282,7 @@ class GroupDetailViewModelTest {
         store.links.value = listOf(link("a", ago = 1.hours), link("b"))
         advanceUntilIdle()
         assertEquals(listOf("b", "a"), vm.state.value.rows.map { it.url })
-        assertEquals("2 links · 2 unread", vm.state.value.header.summary)
+        assertEquals("2 links · 2 unread", vm.state.value.header!!.summary)
     }
 
     @Test
@@ -234,7 +293,7 @@ class GroupDetailViewModelTest {
         assertEquals(listOf("a"), actions.opened)
         assertEquals(listOf("a" to true), store.readCalls)
         assertFalse(vm.state.value.rows.first { it.url == "a" }.unread)
-        assertEquals(1, vm.state.value.header.unreadCount)
+        assertEquals(1, vm.state.value.header!!.unreadCount)
     }
 
     @Test
@@ -323,13 +382,13 @@ class GroupDetailViewModelTest {
     @Test
     fun movedLinkLeavesRowsAndCountsDrop() = runTest {
         val vm = newViewModel(link("a"), link("b", isRead = true))
-        assertEquals(2, vm.state.value.header.linkCount)
-        assertEquals(1, vm.state.value.header.unreadCount)
+        assertEquals(2, vm.state.value.header!!.linkCount)
+        assertEquals(1, vm.state.value.header!!.unreadCount)
         store.move("a", "games")
         advanceUntilIdle()
         assertEquals(listOf("b"), vm.state.value.rows.map { it.url })
-        assertEquals(1, vm.state.value.header.linkCount)
-        assertEquals(0, vm.state.value.header.unreadCount)
+        assertEquals(1, vm.state.value.header!!.linkCount)
+        assertEquals(0, vm.state.value.header!!.unreadCount)
     }
 
     @Test
@@ -338,7 +397,7 @@ class GroupDetailViewModelTest {
         store.delete("a")
         advanceUntilIdle()
         assertEquals(listOf("b"), vm.state.value.rows.map { it.url })
-        assertEquals(1, vm.state.value.header.linkCount)
-        assertEquals(0, vm.state.value.header.unreadCount)
+        assertEquals(1, vm.state.value.header!!.linkCount)
+        assertEquals(0, vm.state.value.header!!.unreadCount)
     }
 }
