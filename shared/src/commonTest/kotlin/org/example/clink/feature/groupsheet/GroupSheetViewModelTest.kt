@@ -142,6 +142,18 @@ class GroupSheetViewModelTest {
     }
 
     @Test
+    fun editFailureKeepsSheetOpenWithoutMessage() = runTest {
+        groupStore.failWrites = true
+        val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+        type(vm, "Cooking")
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(1, groupStore.updateCalls.size)
+        assertEquals(emptyList(), effectsOf(vm))
+        assertTrue(vm.state.value.canSubmit)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
     fun doubleSubmitCallsStoreOnce() = runTest {
         val vm = newViewModel()
         type(vm, "Books")

@@ -3,6 +3,8 @@ package org.example.clink.data.links
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -62,5 +64,20 @@ class GroupStoreTest {
         val id = store.create("Books", GroupColour.Blue)
         store.update("missing", "Other", GroupColour.Rose)
         assertEquals(listOf(LinkGroup(id, "Books", GroupColour.Blue)), store.watchAll().first())
+    }
+
+    @Test
+    fun createAndUpdateReEmitOnTheLiveList() = runTest {
+        val store = newFixture().store
+        val emissions = mutableListOf<List<LinkGroup>>()
+        backgroundScope.launch { store.watchAll().collect { emissions += it } }
+        runCurrent()
+        assertEquals(listOf(emptyList()), emissions)
+        val id = store.create("Books", GroupColour.Blue)
+        runCurrent()
+        assertEquals(listOf(LinkGroup(id, "Books", GroupColour.Blue)), emissions.last())
+        store.update(id, "Reading", GroupColour.Mint)
+        runCurrent()
+        assertEquals(listOf(LinkGroup(id, "Reading", GroupColour.Mint)), emissions.last())
     }
 }
