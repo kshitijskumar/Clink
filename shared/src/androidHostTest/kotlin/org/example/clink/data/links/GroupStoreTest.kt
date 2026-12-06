@@ -207,6 +207,10 @@ class GroupStoreTest {
 
     @Test
     fun deleteAndRestoreReEmitOnGroupsAndLinks() = runTest {
+        for (mode in LinksOnDelete.entries) checkReEmits(mode)
+    }
+
+    private suspend fun TestScope.checkReEmits(mode: LinksOnDelete) {
         val f = newFixture()
         val id = f.store.create("Books", GroupColour.Rose)
         f.addLink("a", id)
@@ -218,7 +222,7 @@ class GroupStoreTest {
                 .collect { rows -> linkEmissions += rows.count { it.groupId == id } }
         }
         runCurrent()
-        val deleted = f.store.delete(id, LinksOnDelete.Delete)!!
+        val deleted = f.store.delete(id, mode)!!
         runCurrent()
         assertEquals(emptyList(), groupEmissions.last())
         assertEquals(0, linkEmissions.last())
