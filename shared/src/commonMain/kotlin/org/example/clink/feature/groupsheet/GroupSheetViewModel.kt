@@ -41,6 +41,7 @@ class GroupSheetViewModel(
     private var draft: GroupDraft = state.value.draft
     private var loaded = false
     private var submitting = false
+    private var dismissRequested = false
 
     init {
         viewModelScope.launch {
@@ -70,7 +71,7 @@ class GroupSheetViewModel(
                 recompute()
             }
             GroupSheetIntent.Submit -> submit()
-            GroupSheetIntent.Dismiss -> sendEffect(GroupSheetEffect.Close)
+            GroupSheetIntent.Dismiss -> if (submitting) dismissRequested = true else sendEffect(GroupSheetEffect.Close)
         }
     }
 
@@ -91,7 +92,7 @@ class GroupSheetViewModel(
             throw e
         } catch (e: Exception) {
             submitting = false
-            recompute()
+            if (dismissRequested) sendEffect(GroupSheetEffect.Close) else recompute()
         }
     }
 

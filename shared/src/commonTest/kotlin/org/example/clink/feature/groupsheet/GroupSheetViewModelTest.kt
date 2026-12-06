@@ -1,7 +1,10 @@
 package org.example.clink.feature.groupsheet
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -11,6 +14,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.TestGroups
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.observeGroupsOf
 import kotlin.random.Random
@@ -212,15 +218,68 @@ class GroupSheetViewModelTest {
         assertEquals(emptyList(), groupStore.updateCalls)
     }
 
-    @Test
-    fun dismissDuringCreateStillCloses() = runTest {
-        val vm = newViewModel()
-        type(vm, "Books")
-        vm.onIntent(GroupSheetIntent.Submit)
-        vm.onIntent(GroupSheetIntent.Dismiss)
+    private class GatedGroupStore : GroupStore {
+        val gate = CompletableDeferred<Unit>()
+        var fail = false
+        var createCalls = 0
+        var updateCalls = 0
+
+        override fun watchAll(): Flow<List<LinkGroup>> = flowOf(TestGroups)
+
+        override suspend fun create(name: String, colour: GroupColour): String {
+            createCalls++
+            gate.await()
+            if (fail) error("write failed")
+            return "made"
+        }
+
+        override suspend fun update(id: String, name: String, colour: GroupColour) {
+            updateCalls++
+            gate.await()
+            if (fail) error("write failed")
+        }
+    }
+
+    private fun TestScope.gatedViewModel(store: GatedGroupStore, mode: GroupSheetMode): GroupSheetViewModel {
+        val vm = GroupSheetViewModel(mode, ObserveGroups(store), store, Random(seed))
         advanceUntilIdle()
-        assertTrue(GroupSheetEffect.Close in effectsOf(vm))
-        assertEquals(1, groupStore.createCalls.size)
+        return vm
+    }
+
+    @Test
+    fun dismissDuringCreateThenSuccessOpensTheGroup() = runTest {
+        val store = GatedGroupStore()
+        val vm = gatedViewModel(store, GroupSheetMode.Create)
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenGroup("made")), effectsOf(vm))
+        assertEquals(1, store.createCalls)
+    }
+
+    @Test
+    fun dismissDuringCreateThenFailureCloses() = runTest {
+        val store = GatedGroupStore().apply { fail = true }
+        val vm = gatedViewModel(store, GroupSheetMode.Create)
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.createCalls)
+    }
+
+    @Test
+    fun dismissDuringEditThenSuccessCloses() = runTest {
+        val store = GatedGroupStore()
+        val vm = gatedViewModel(store, GroupSheetMode.Edit("recipes"))
+        type(vm, "Cooking")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.updateCalls)
     }
 
     @Test
