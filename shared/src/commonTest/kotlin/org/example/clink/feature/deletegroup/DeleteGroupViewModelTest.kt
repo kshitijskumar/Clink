@@ -173,6 +173,18 @@ class DeleteGroupViewModelTest {
     }
 
     @Test
+    fun choiceIsIgnoredWhileDeleting() = runTest {
+        val gated = GatedStore(groupStore)
+        val vm = newViewModel(store = gated)
+        vm.onIntent(DeleteGroupIntent.Confirm)
+        advanceUntilIdle()
+        send(vm, DeleteGroupIntent.ChoicePicked(LinksOnDelete.Delete))
+        assertEquals(LinksOnDelete.MoveToInbox, vm.state.value.choice)
+        gated.gate.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun clearedViewModelStillSetsTheHolderWhenTheDeleteCompletes() = runTest {
         val gated = GatedStore(groupStore)
         val vm = newViewModel(store = gated)
