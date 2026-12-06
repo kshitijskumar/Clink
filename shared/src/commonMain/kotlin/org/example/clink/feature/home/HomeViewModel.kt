@@ -1,7 +1,10 @@
 package org.example.clink.feature.home
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.url.LinkActions
@@ -11,7 +14,11 @@ import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
 import org.example.clink.core.ui.tint
+import org.example.clink.core.ui.linksText
+import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
@@ -20,6 +27,8 @@ import kotlin.time.Instant
 
 class HomeViewModel(
     private val store: SavedLinkStore,
+    private val groupStore: GroupStore,
+    private val deletedGroup: MutableStateFlow<DeletedGroup?>,
     private val observeGroups: ObserveGroups,
     private val clock: Clock,
     private val actions: LinkActions,
@@ -30,6 +39,7 @@ class HomeViewModel(
     private var links: List<SavedLink>? = null
     private var groups: List<LinkGroup>? = null
     private var resumed = false
+    private var pending: DeletedGroup? = null
 
     init {
         viewModelScope.launch {
@@ -52,16 +62,50 @@ class HomeViewModel(
             HomeIntent.NewGroupTapped -> if (resumed) sendEffect(HomeEffect.OpenNewGroup)
             HomeIntent.Resumed -> {
                 resumed = true
+                deletedGroup.getAndUpdate { null }?.let { deleted ->
+                    pending = deleted
+                    setState { copy(undoMessage = undoText(deleted)) }
+                }
                 refresh()
             }
-            HomeIntent.Paused -> resumed = false
+            HomeIntent.Paused -> {
+                resumed = false
+                endUndo()
+            }
+            HomeIntent.UndoDismissed -> endUndo()
+            HomeIntent.UndoTapped -> {
+                val deleted = pending ?: return
+                endUndo()
+                try {
+                    groupStore.restore(deleted)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A failed Undo leaves the delete in place.
+                }
+            }
         }
     }
 
     private fun refresh(query: String = state.value.query) {
         val all = links ?: return
         val groups = groups ?: return
-        setState { deriveState(all, groups, query, clock.now()) }
+        setState { deriveState(all, groups, query, clock.now()).copy(undoMessage = undoMessage) }
+    }
+
+    private fun endUndo() {
+        pending = null
+        setState { copy(undoMessage = null) }
+    }
+
+    private fun undoText(deleted: DeletedGroup): String {
+        val name = deleted.group.name
+        val count = deleted.links.size
+        return when {
+            count == 0 -> "$name deleted"
+            deleted.linksOnDelete == LinksOnDelete.MoveToInbox -> "$name deleted · ${linksText(count)} moved to Inbox"
+            else -> "$name deleted · ${linksText(count)} deleted"
+        }
     }
 
     private fun deriveState(all: List<SavedLink>, groups: List<LinkGroup>, query: String, now: Instant): HomeState {

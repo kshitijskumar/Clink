@@ -4,8 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -16,6 +18,8 @@ import androidx.navigation.toRoute
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.rememberSheetViewModel
+import org.example.clink.feature.deletegroup.DeleteGroupSheet
+import org.example.clink.feature.deletegroup.DeleteGroupViewModel
 import org.example.clink.feature.group.GroupDetailIntent
 import org.example.clink.feature.group.GroupDetailRoute
 import org.example.clink.feature.group.GroupOptionsSheet
@@ -41,7 +45,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         composable<HomeRoute> { entry ->
             var newGroup by remember { mutableStateOf(false) }
             HomeScreen(
-                viewModel { HomeViewModel(container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) },
+                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroup, container.observeGroups, container.clock, container.linkActions) },
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
                 onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
                 onNewGroup = { newGroup = true },
@@ -65,6 +69,8 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             var sheet by remember { mutableStateOf<LinkSheet?>(null) }
             var groupOptions by remember { mutableStateOf(false) }
             var editGroup by remember { mutableStateOf<String?>(null) }
+            var deleteGroup by remember { mutableStateOf(false) }
+            var deleted by rememberSaveable { mutableStateOf(false) }
             val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) }
             GroupDetailScreen(
                 detail,
@@ -83,6 +89,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                 GroupOptionsSheet(
                     header,
                     onRename = { detail.onIntent(GroupDetailIntent.RenameTapped) },
+                    onDelete = { groupOptions = false; deleteGroup = true },
                     onDismiss = { groupOptions = false },
                 )
             }
@@ -95,6 +102,21 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                     onClose = { editGroup = null },
                     onOpenGroup = {},
                 )
+            }
+            if (deleteGroup) {
+                DeleteGroupSheet(
+                    rememberSheetViewModel(id) {
+                        DeleteGroupViewModel(id, container.savedLinkStore, container.observeGroups, container.groupStore, container.deletedGroup)
+                    },
+                    onClose = { deleteGroup = false },
+                    onDeleted = { deleteGroup = false; deleted = true },
+                )
+            }
+            if (deleted) {
+                LifecycleResumeEffect(Unit) {
+                    if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+                    onPauseOrDispose {}
+                }
             }
         }
         composable<InboxRoute> { entry ->

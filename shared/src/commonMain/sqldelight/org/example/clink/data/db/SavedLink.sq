@@ -36,3 +36,20 @@ DELETE FROM SavedLinkEntity WHERE url = ?;
 
 setNoteByUrl:
 UPDATE SavedLinkEntity SET note = :note WHERE url = :url;
+
+selectByGroupId:
+SELECT * FROM SavedLinkEntity WHERE groupId = ?;
+
+clearGroup:
+UPDATE SavedLinkEntity SET groupId = NULL WHERE groupId = ?;
+
+deleteByGroupId:
+DELETE FROM SavedLinkEntity WHERE groupId = ?;
+
+regroup:
+UPDATE SavedLinkEntity SET groupId = :groupId
+WHERE url = :url AND (groupId IS NULL OR groupId = :groupId);
+
+restore:
+INSERT OR IGNORE INTO SavedLinkEntity(url, title, domain, senderApp, groupId, note, savedAtEpochMillis, isRead)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);

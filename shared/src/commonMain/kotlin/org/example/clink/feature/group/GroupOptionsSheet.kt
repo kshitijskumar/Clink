@@ -29,9 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clink.shared.generated.resources.Res
+import clink.shared.generated.resources.ic_delete
 import clink.shared.generated.resources.ic_edit
 import kotlinx.coroutines.launch
 import org.example.clink.core.ui.CardBorder
+import org.example.clink.core.ui.DeleteRed
 import org.example.clink.core.ui.HandleColor
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LetterTile
@@ -48,6 +50,7 @@ import org.jetbrains.compose.resources.vectorResource
 internal fun GroupOptionsSheet(
     header: GroupHeader,
     onRename: () -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -113,6 +116,29 @@ internal fun GroupOptionsSheet(
                     Text(
                         "Rename & change colour",
                         style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Ink),
+                    )
+                }
+            }
+            Column(Modifier.fillMaxWidth().clip(card).background(Surface).border(1.dp, CardBorder, card)) {
+                Row(
+                    Modifier.fillMaxWidth().height(50.dp)
+                        .clickable {
+                            scope.launch {
+                                try {
+                                    if (sheetState.isVisible) sheetState.hide()
+                                } finally {
+                                    onDelete()
+                                }
+                            }
+                        }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Image(vectorResource(Res.drawable.ic_delete), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(
+                        "Delete group",
+                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeleteRed),
                     )
                 }
             }

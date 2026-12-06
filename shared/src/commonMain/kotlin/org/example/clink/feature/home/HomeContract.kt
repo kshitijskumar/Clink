@@ -11,6 +11,7 @@ data class HomeState(
     val inboxCount: Int?,
     val groups: List<GroupCard>,
     val results: List<ResultRow>?,
+    val undoMessage: String? = null,
 ) {
     companion object {
         val DEFAULT = HomeState(
@@ -46,6 +47,8 @@ sealed interface HomeIntent {
     data object NewGroupTapped : HomeIntent
     data object Resumed : HomeIntent
     data object Paused : HomeIntent
+    data object UndoTapped : HomeIntent
+    data object UndoDismissed : HomeIntent
 }
 
 sealed interface HomeEffect {

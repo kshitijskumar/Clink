@@ -7,6 +7,7 @@ import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.linkRow
+import org.example.clink.core.ui.linksText
 import org.example.clink.core.ui.tint
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.LinkGroup
@@ -65,7 +66,7 @@ class GroupDetailViewModel(
         val group = groups.byId(groupId) ?: return GroupDetailState(filter = filter)
         val mine = all.filter { it.groupId == group.id }.sortedByDescending { it.savedAt }
         val unread = mine.count { !it.isRead }
-        val countText = if (mine.size == 1) "1 link" else "${mine.size} links"
+        val countText = linksText(mine.size)
         val summary = countText +
             (if (unread > 0) " · $unread unread" else "")
         val visible = if (filter == LinkFilter.Unread) mine.filter { !it.isRead } else mine

@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.db.ClinkDatabase
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLinkStore
@@ -30,4 +32,5 @@ class AppContainer(
     val groupStore: GroupStore = SqlDelightGroupStore(database, clock, dispatchers.io)
     val observeGroups = ObserveGroups(groupStore)
     val random: Random = Random.Default
+    val deletedGroup = MutableStateFlow<DeletedGroup?>(null)
 }

@@ -30,9 +30,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +82,7 @@ import org.example.clink.core.ui.spaceGroteskFamily
 private val InboxTile = Color(0xFF2A2D35)
 private val InboxSubtitle = Color(0xFFC9CCD4)
 private val ChipBg = Color(0xFFF1EFEA)
+private val SnackbarAction = Color(0xFFAFC0FF)
 
 @Composable
 fun HomeScreen(
@@ -101,11 +109,50 @@ fun HomeScreen(
         onPauseOrDispose { viewModel.onIntent(HomeIntent.Paused) }
     }
 
+    val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(state.undoMessage) {
+        val message = state.undoMessage ?: return@LaunchedEffect
+        when (snackbarHost.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long)) {
+            SnackbarResult.ActionPerformed -> viewModel.onIntent(HomeIntent.UndoTapped)
+            SnackbarResult.Dismissed -> viewModel.onIntent(HomeIntent.UndoDismissed)
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(ScreenBg)) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
             HomeLibrary.Empty -> WelcomeContent(inter, grotesk, viewModel::onIntent)
             HomeLibrary.Links -> LinksContent(state, inter, grotesk, onOpenGroup, viewModel::onIntent)
+        }
+        SnackbarHost(
+            snackbarHost,
+            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) { UndoSnackbar(it, inter) }
+    }
+}
+
+@Composable
+private fun UndoSnackbar(data: SnackbarData, inter: FontFamily) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Ink).padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            data.visuals.message,
+            modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Color.White),
+        )
+        data.visuals.actionLabel?.let { label ->
+            Box(Modifier.height(48.dp).clickable { data.performAction() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    label,
+                    style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = SnackbarAction),
+                )
+            }
         }
     }
 }
