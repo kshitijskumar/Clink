@@ -172,6 +172,7 @@ class GroupDetailViewModelTest {
         assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenGroupOptions), effects)
         assertEquals("Recipes", vm.state.value.header!!.name)
         assertEquals(1, vm.state.value.header!!.linkCount)
+        assertEquals("1 link", vm.state.value.header!!.countText)
     }
 
     @Test

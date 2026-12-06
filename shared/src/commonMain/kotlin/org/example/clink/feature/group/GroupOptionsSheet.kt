@@ -87,7 +87,7 @@ internal fun GroupOptionsSheet(
                         style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink),
                     )
                     Text(
-                        if (header.linkCount == 1) "1 link" else "${header.linkCount} links",
+                        header.countText,
                         style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
                     )
                 }

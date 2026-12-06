@@ -10,6 +10,7 @@ enum class GroupEmptyState { None, NoLinks, AllCaughtUp }
 data class GroupHeader(
     val id: String,
     val name: String,
+    val countText: String,
     val letter: Char,
     val tint: Color,
     val linkCount: Int,
