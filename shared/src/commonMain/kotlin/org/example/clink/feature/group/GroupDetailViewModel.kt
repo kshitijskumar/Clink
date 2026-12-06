@@ -45,12 +45,8 @@ class GroupDetailViewModel(
                 if (actions.open(intent.url)) store.setRead(intent.url, true) else sendEffect(GroupDetailEffect.ShowMessage(OPEN_FAILED_MESSAGE))
             }
             is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkOptions(intent.url))
-            GroupDetailIntent.MoreTapped -> if (resumed) setState { copy(optionsOpen = true) }
-            GroupDetailIntent.OptionsDismissed -> setState { copy(optionsOpen = false) }
-            GroupDetailIntent.RenameTapped -> {
-                setState { copy(optionsOpen = false) }
-                sendEffect(GroupDetailEffect.OpenEditGroup(groupId))
-            }
+            GroupDetailIntent.MoreTapped -> if (resumed) sendEffect(GroupDetailEffect.OpenGroupOptions)
+            GroupDetailIntent.RenameTapped -> sendEffect(GroupDetailEffect.OpenEditGroup(groupId))
             GroupDetailIntent.Resumed -> {
                 resumed = true
                 refresh()
@@ -66,7 +62,7 @@ class GroupDetailViewModel(
     }
 
     private fun derive(all: List<SavedLink>, groups: List<LinkGroup>, filter: LinkFilter, now: Instant): GroupDetailState {
-        val group = groups.byId(groupId) ?: return GroupDetailState(filter = filter, optionsOpen = state.value.optionsOpen)
+        val group = groups.byId(groupId) ?: return GroupDetailState(filter = filter)
         val mine = all.filter { it.groupId == group.id }.sortedByDescending { it.savedAt }
         val unread = mine.count { !it.isRead }
         val summary = (if (mine.size == 1) "1 link" else "${mine.size} links") +
@@ -84,7 +80,6 @@ class GroupDetailViewModel(
             filter = filter,
             rows = visible.map { linkRow(it, now) },
             empty = empty,
-            optionsOpen = state.value.optionsOpen,
         )
     }
 }

@@ -45,7 +45,7 @@ import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupOptionsSheet(
+internal fun GroupOptionsSheet(
     header: GroupHeader,
     onRename: () -> Unit,
     onDismiss: () -> Unit,

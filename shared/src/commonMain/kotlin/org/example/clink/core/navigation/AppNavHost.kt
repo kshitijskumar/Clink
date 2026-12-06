@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
@@ -15,7 +16,9 @@ import androidx.navigation.toRoute
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.rememberSheetViewModel
+import org.example.clink.feature.group.GroupDetailIntent
 import org.example.clink.feature.group.GroupDetailRoute
+import org.example.clink.feature.group.GroupOptionsSheet
 import org.example.clink.feature.group.GroupDetailScreen
 import org.example.clink.feature.group.GroupDetailViewModel
 import org.example.clink.feature.groupsheet.GroupSheet
@@ -60,18 +63,29 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         composable<GroupDetailRoute> { entry ->
             val id = entry.toRoute<GroupDetailRoute>().groupId
             var sheet by remember { mutableStateOf<LinkSheet?>(null) }
+            var groupOptions by remember { mutableStateOf(false) }
             var editGroup by remember { mutableStateOf<String?>(null) }
+            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) }
             GroupDetailScreen(
-                viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) },
+                detail,
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
                 onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
-                onEditGroup = { editGroup = it },
+                onOpenGroupOptions = { groupOptions = true },
+                onEditGroup = { groupOptions = false; editGroup = it },
                 showMessage = showMessage,
             )
             LinkSheetHost(
                 sheet, { sheet = it }, container, showMessage,
                 onEditNote = { if (entry.isResumed()) nav.navigate(LinkDetailRoute(it, focusNote = true)) },
             )
+            val header = detail.state.collectAsStateWithLifecycle().value.header
+            if (groupOptions && header != null) {
+                GroupOptionsSheet(
+                    header,
+                    onRename = { detail.onIntent(GroupDetailIntent.RenameTapped) },
+                    onDismiss = { groupOptions = false },
+                )
+            }
             editGroup?.let { groupId ->
                 val mode = GroupSheetMode.Edit(groupId)
                 GroupSheet(

@@ -161,36 +161,46 @@ class GroupDetailViewModelTest {
     }
 
     @Test
-    fun moreTappedOpensOptionsWithHeaderData() = runTest {
+    fun moreTappedWhenResumedSendsOpenGroupOptions() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.Resumed)
         send(vm, GroupDetailIntent.MoreTapped)
-        assertTrue(vm.state.value.optionsOpen)
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenGroupOptions), effects)
         assertEquals("Recipes", vm.state.value.header!!.name)
         assertEquals(1, vm.state.value.header!!.linkCount)
-        send(vm, GroupDetailIntent.OptionsDismissed)
-        assertFalse(vm.state.value.optionsOpen)
     }
 
     @Test
-    fun moreTappedWhenNotResumedDoesNothing() = runTest {
+    fun moreTappedWhenNotResumedSendsNothing() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.MoreTapped)
-        assertFalse(vm.state.value.optionsOpen)
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(emptyList(), effects)
     }
 
     @Test
-    fun renameTappedClosesOptionsAndOpensEditor() = runTest {
+    fun renameTappedOpensEditor() = runTest {
         val vm = newViewModel(link("a"))
-        send(vm, GroupDetailIntent.Resumed)
-        send(vm, GroupDetailIntent.MoreTapped)
         send(vm, GroupDetailIntent.RenameTapped)
         val effects = mutableListOf<GroupDetailEffect>()
         val job = launch { vm.effects.collect { effects += it } }
         advanceUntilIdle()
         job.cancel()
-        assertFalse(vm.state.value.optionsOpen)
         assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenEditGroup("recipes")), effects)
+    }
+
+    @Test
+    fun unknownGroupLeavesHeaderNullAfterEmission() = runTest {
+        val vm = newViewModel(link("a"), groupId = "missing")
+        assertNull(vm.state.value.header)
+        assertEquals(emptyList(), vm.state.value.rows)
     }
 
     @Test

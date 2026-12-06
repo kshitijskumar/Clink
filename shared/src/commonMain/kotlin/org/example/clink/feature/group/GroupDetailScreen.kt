@@ -59,6 +59,7 @@ fun GroupDetailScreen(
     viewModel: GroupDetailViewModel,
     onBack: () -> Unit,
     onOpenLinkOptions: (String) -> Unit,
+    onOpenGroupOptions: () -> Unit,
     onEditGroup: (String) -> Unit,
     showMessage: (String) -> Unit,
 ) {
@@ -70,6 +71,7 @@ fun GroupDetailScreen(
         when (it) {
             is GroupDetailEffect.ShowMessage -> showMessage(it.text)
             is GroupDetailEffect.OpenLinkOptions -> onOpenLinkOptions(it.url)
+            GroupDetailEffect.OpenGroupOptions -> onOpenGroupOptions()
             is GroupDetailEffect.OpenEditGroup -> onEditGroup(it.groupId)
         }
     }
@@ -80,7 +82,7 @@ fun GroupDetailScreen(
     }
 
     val onIntent = viewModel::onIntent
-    val header = state.header ?: return
+    val header = state.header
     Column(
         Modifier.fillMaxSize().background(ScreenBg).windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp),
@@ -91,6 +93,7 @@ fun GroupDetailScreen(
         ) {
             Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = Color.Unspecified)
         }
+        if (header == null) return@Column
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -142,13 +145,6 @@ fun GroupDetailScreen(
             )
             GroupEmptyState.AllCaughtUp -> EmptyMessage(
                 "All caught up", "No unread links in ${header.name}.", inter,
-            )
-        }
-        if (state.optionsOpen) {
-            GroupOptionsSheet(
-                header,
-                onRename = { onIntent(GroupDetailIntent.RenameTapped) },
-                onDismiss = { onIntent(GroupDetailIntent.OptionsDismissed) },
             )
         }
     }
