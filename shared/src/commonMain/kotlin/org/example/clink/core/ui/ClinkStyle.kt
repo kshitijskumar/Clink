@@ -24,6 +24,7 @@ internal val TileText = Color(0xFF4A4F5C)
 internal val HandleColor = Color(0xFFC9C6BE)
 internal val Scrim = Color(0x7316181D)
 internal val DeleteRed = Color(0xFFB42318)
+internal val ErrorText = Color(0xFFC2410C)
 internal val RowDivider = Color(0xFFECEAE4)
 
 @Composable

@@ -40,6 +40,7 @@ import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.HandleColor
+import org.example.clink.core.ui.ErrorText
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LetterTile
 import org.example.clink.core.ui.Muted
@@ -50,7 +51,6 @@ import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
 import org.example.clink.core.ui.tint
 import org.example.clink.data.links.GroupColour
-import org.example.clink.feature.share.ErrorText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

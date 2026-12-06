@@ -53,6 +53,7 @@ import org.example.clink.core.ui.Accent
 import org.example.clink.core.ui.CardBorder
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.HandleColor
+import org.example.clink.core.ui.ErrorText
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.Muted
 import org.example.clink.core.ui.ScreenBg
