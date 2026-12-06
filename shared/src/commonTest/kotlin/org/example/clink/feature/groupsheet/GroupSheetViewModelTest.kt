@@ -93,6 +93,13 @@ class GroupSheetViewModelTest {
     }
 
     @Test
+    fun capDoesNotSplitASurrogatePair() = runTest {
+        val vm = newViewModel()
+        type(vm, "a".repeat(39) + "\uD83D\uDE00")
+        assertEquals("a".repeat(39), vm.state.value.draft.name)
+    }
+
+    @Test
     fun markFollowsFirstLetter() = runTest {
         val vm = newViewModel()
         listOf("games" to 'G', "2048 game" to 'G', "🎮" to '#', "" to '#', "élan" to 'É').forEach { (name, mark) ->

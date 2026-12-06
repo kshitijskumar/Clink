@@ -53,7 +53,7 @@ class GroupSheetViewModel(
     override suspend fun handleIntent(intent: GroupSheetIntent) {
         when (intent) {
             is GroupSheetIntent.NameChanged -> {
-                draft = draft.copy(name = intent.text.take(MAX_NAME_LENGTH))
+                draft = draft.copy(name = capped(intent.text))
                 recompute()
             }
             is GroupSheetIntent.ColourPicked -> {
@@ -84,6 +84,11 @@ class GroupSheetViewModel(
             submitting = false
             recompute()
         }
+    }
+
+    private fun capped(text: String): String {
+        val cut = text.take(MAX_NAME_LENGTH)
+        return if (cut.length == MAX_NAME_LENGTH && cut.last().isHighSurrogate()) cut.dropLast(1) else cut
     }
 
     private fun recompute() {
