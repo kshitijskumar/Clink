@@ -1,6 +1,7 @@
 package org.example.clink.feature.options
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.INBOX_NAME
@@ -9,21 +10,21 @@ import org.example.clink.core.ui.LINK_DELETED_MESSAGE
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
 
 class LinkOptionsViewModel(
     private val url: String,
     private val store: SavedLinkStore,
-    private val groups: List<LinkGroup>,
+    private val observeGroups: ObserveGroups,
     private val actions: LinkActions,
 ) : MviViewModel<LinkOptionsState, LinkOptionsIntent, LinkOptionsEffect>(LinkOptionsState()) {
     private var closing = false
 
     init {
         viewModelScope.launch {
-            store.watchAll().collect { all ->
+            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (all, groups) ->
                 val link = all.firstOrNull { it.url == url }
                 if (link == null) {
                     if (!closing) {

@@ -1,11 +1,7 @@
 package org.example.clink.data.links
 
-data class LinkGroup(val id: String, val name: String)
+enum class GroupColour { Blue, Peach, Mint, Lilac, Rose, Stone }
 
-val FixedGroups: List<LinkGroup> = listOf(
-    LinkGroup("recipes", "Recipes"),
-    LinkGroup("dev-reads", "Dev reads"),
-    LinkGroup("games", "Games"),
-)
+data class LinkGroup(val id: String, val name: String, val colour: GroupColour)
 
 fun List<LinkGroup>.byId(id: String): LinkGroup? = firstOrNull { it.id == id }

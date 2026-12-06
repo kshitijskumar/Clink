@@ -43,6 +43,7 @@ sealed interface HomeIntent {
     data object QueryCleared : HomeIntent
     data class ResultTapped(val url: String) : HomeIntent
     data object InboxTapped : HomeIntent
+    data object NewGroupTapped : HomeIntent
     data object Resumed : HomeIntent
     data object Paused : HomeIntent
 }
@@ -50,4 +51,5 @@ sealed interface HomeIntent {
 sealed interface HomeEffect {
     data class ShowMessage(val text: String) : HomeEffect
     data object OpenInbox : HomeEffect
+    data object OpenNewGroup : HomeEffect
 }

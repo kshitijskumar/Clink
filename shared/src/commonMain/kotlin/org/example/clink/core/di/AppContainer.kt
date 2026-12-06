@@ -6,10 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.db.ClinkDatabase
-import org.example.clink.data.links.FixedGroups
-import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLinkStore
+import org.example.clink.data.links.SqlDelightGroupStore
 import org.example.clink.data.links.SqlDelightSavedLinkStore
+import kotlin.random.Random
 import kotlin.time.Clock
 
 class AppDispatchers(
@@ -23,7 +25,9 @@ class AppContainer(
     val dispatchers: AppDispatchers = AppDispatchers(),
     val clock: Clock = Clock.System,
 ) {
-    val groups: List<LinkGroup> = FixedGroups
-    val savedLinkStore: SavedLinkStore =
-        SqlDelightSavedLinkStore(ClinkDatabase(driver), clock, dispatchers.io)
+    private val database = ClinkDatabase(driver)
+    val savedLinkStore: SavedLinkStore = SqlDelightSavedLinkStore(database, clock, dispatchers.io)
+    val groupStore: GroupStore = SqlDelightGroupStore(database, clock, dispatchers.io)
+    val observeGroups = ObserveGroups(groupStore)
+    val random: Random = Random.Default
 }

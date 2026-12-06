@@ -14,9 +14,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.di.AppContainer
+import org.example.clink.core.mvi.rememberSheetViewModel
 import org.example.clink.feature.group.GroupDetailRoute
 import org.example.clink.feature.group.GroupDetailScreen
 import org.example.clink.feature.group.GroupDetailViewModel
+import org.example.clink.feature.groupsheet.GroupSheet
+import org.example.clink.feature.groupsheet.GroupSheetMode
+import org.example.clink.feature.groupsheet.GroupSheetViewModel
 import org.example.clink.feature.home.HomeRoute
 import org.example.clink.feature.home.HomeScreen
 import org.example.clink.feature.home.HomeViewModel
@@ -32,31 +36,57 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = HomeRoute) {
         composable<HomeRoute> { entry ->
+            var newGroup by remember { mutableStateOf(false) }
             HomeScreen(
-                viewModel { HomeViewModel(container.savedLinkStore, container.groups, container.clock, container.linkActions) },
+                viewModel { HomeViewModel(container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) },
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
                 onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
+                onNewGroup = { newGroup = true },
                 showMessage = showMessage,
             )
+            if (newGroup) {
+                GroupSheet(
+                    rememberSheetViewModel(GroupSheetMode.Create) {
+                        GroupSheetViewModel(GroupSheetMode.Create, container.observeGroups, container.groupStore, container.random)
+                    },
+                    onClose = { newGroup = false },
+                    onOpenGroup = {
+                        newGroup = false
+                        if (entry.isResumed()) nav.navigate(GroupDetailRoute(it))
+                    },
+                )
+            }
         }
         composable<GroupDetailRoute> { entry ->
             val id = entry.toRoute<GroupDetailRoute>().groupId
             var sheet by remember { mutableStateOf<LinkSheet?>(null) }
+            var editGroup by remember { mutableStateOf<String?>(null) }
             GroupDetailScreen(
-                viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.groups, container.clock, container.linkActions) },
+                viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) },
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
                 onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
+                onEditGroup = { editGroup = it },
                 showMessage = showMessage,
             )
             LinkSheetHost(
                 sheet, { sheet = it }, container, showMessage,
                 onEditNote = { if (entry.isResumed()) nav.navigate(LinkDetailRoute(it, focusNote = true)) },
             )
+            editGroup?.let { groupId ->
+                val mode = GroupSheetMode.Edit(groupId)
+                GroupSheet(
+                    rememberSheetViewModel(mode) {
+                        GroupSheetViewModel(mode, container.observeGroups, container.groupStore, container.random)
+                    },
+                    onClose = { editGroup = null },
+                    onOpenGroup = {},
+                )
+            }
         }
         composable<InboxRoute> { entry ->
             var sheet by remember { mutableStateOf<LinkSheet?>(null) }
             InboxScreen(
-                viewModel { InboxViewModel(container.savedLinkStore, container.groups, container.clock, container.linkActions) },
+                viewModel { InboxViewModel(container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) },
                 onBack = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
                 onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
                 onOpenGroupPicker = { sheet = LinkSheet.Picker(it) },
@@ -73,7 +103,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             LinkDetailScreen(
                 viewModel {
                     LinkDetailViewModel(
-                        route.url, container.savedLinkStore, container.groups, TimeZone.currentSystemDefault(), container.linkActions,
+                        route.url, container.savedLinkStore, container.observeGroups, TimeZone.currentSystemDefault(), container.linkActions,
                     )
                 },
                 focusNote = route.focusNote,

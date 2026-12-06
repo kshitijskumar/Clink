@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_back
+import clink.shared.generated.resources.ic_more_vertical
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ControlBorder
 import org.example.clink.core.ui.Ink
@@ -58,6 +59,7 @@ fun GroupDetailScreen(
     viewModel: GroupDetailViewModel,
     onBack: () -> Unit,
     onOpenLinkOptions: (String) -> Unit,
+    onEditGroup: (String) -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +70,7 @@ fun GroupDetailScreen(
         when (it) {
             is GroupDetailEffect.ShowMessage -> showMessage(it.text)
             is GroupDetailEffect.OpenLinkOptions -> onOpenLinkOptions(it.url)
+            is GroupDetailEffect.OpenEditGroup -> onEditGroup(it.groupId)
         }
     }
 
@@ -77,7 +80,7 @@ fun GroupDetailScreen(
     }
 
     val onIntent = viewModel::onIntent
-    val header = state.header
+    val header = state.header ?: return
     Column(
         Modifier.fillMaxSize().background(ScreenBg).windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp),
@@ -94,7 +97,7 @@ fun GroupDetailScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LetterTile(header.letter, 48, 12, 20, header.tint, Ink, grotesk)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
@@ -102,6 +105,12 @@ fun GroupDetailScreen(
                     ),
                 )
                 Text(header.summary, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted))
+            }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable { onIntent(GroupDetailIntent.MoreTapped) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(vectorResource(Res.drawable.ic_more_vertical), contentDescription = "Group options", tint = Color.Unspecified)
             }
         }
         if (header.linkCount > 0) {
@@ -133,6 +142,13 @@ fun GroupDetailScreen(
             )
             GroupEmptyState.AllCaughtUp -> EmptyMessage(
                 "All caught up", "No unread links in ${header.name}.", inter,
+            )
+        }
+        if (state.optionsOpen) {
+            GroupOptionsSheet(
+                header,
+                onRename = { onIntent(GroupDetailIntent.RenameTapped) },
+                onDismiss = { onIntent(GroupDetailIntent.OptionsDismissed) },
             )
         }
     }

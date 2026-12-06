@@ -2,26 +2,28 @@ package org.example.clink.feature.share
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.url.domainOf
 import org.example.clink.core.url.firstUrlIn
-import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
 
 class ShareSheetViewModel(
     content: SharedContent,
     private val store: SavedLinkStore,
-    groups: List<LinkGroup>,
+    private val observeGroups: ObserveGroups,
 ) : MviViewModel<ShareSheetState, ShareSheetIntent, ShareSheetEffect>(
     ShareSheetState(
         link = content.toLinkPreview(),
         senderAppName = content.senderAppName,
-        groups = groups,
+        groups = emptyList(),
     ),
 ) {
     init {
+        viewModelScope.launch { observeGroups().collect { setState { copy(groups = it) } } }
         state.value.link?.let { viewModelScope.launch { lookUpExisting(it.url) } }
     }
 
@@ -44,7 +46,7 @@ class ShareSheetViewModel(
             null
         }
         saved ?: return
-        val group = saved.groupId?.let(state.value.groups::byId)
+        val group = saved.groupId?.let(observeGroups().first()::byId)
         setState {
             copy(
                 alreadySavedIn = group?.name ?: "Inbox",

@@ -2,6 +2,7 @@ package org.example.clink.feature.link
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
@@ -13,14 +14,14 @@ import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.savedDate
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
 
 class LinkDetailViewModel(
     private val url: String,
     private val store: SavedLinkStore,
-    private val groups: List<LinkGroup>,
+    private val observeGroups: ObserveGroups,
     private val timeZone: TimeZone,
     private val actions: LinkActions,
 ) : MviViewModel<LinkDetailState, LinkDetailIntent, LinkDetailEffect>(LinkDetailState(url = url)) {
@@ -30,7 +31,7 @@ class LinkDetailViewModel(
 
     init {
         viewModelScope.launch {
-            store.watchAll().collect { all ->
+            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (all, groups) ->
                 val link = all.firstOrNull { it.url == url }
                 if (link == null) {
                     if (!deleting) sendEffect(LinkDetailEffect.Close)

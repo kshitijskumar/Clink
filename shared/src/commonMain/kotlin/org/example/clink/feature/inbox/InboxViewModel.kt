@@ -1,14 +1,16 @@
 package org.example.clink.feature.inbox
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
-import org.example.clink.core.ui.groupTint
 import org.example.clink.core.ui.linkRow
 import org.example.clink.core.ui.movedMessage
+import org.example.clink.core.ui.tint
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
@@ -16,16 +18,23 @@ import kotlin.time.Clock
 
 class InboxViewModel(
     private val store: SavedLinkStore,
-    private val groups: List<LinkGroup>,
+    private val observeGroups: ObserveGroups,
     private val clock: Clock,
     private val actions: LinkActions,
 ) : MviViewModel<InboxState, InboxIntent, InboxEffect>(InboxState()) {
     private var links: List<SavedLink>? = null
+    private var groups: List<LinkGroup>? = null
     private var resumed = false
     private val filing = mutableSetOf<String>()
 
     init {
-        viewModelScope.launch { store.watchAll().collect { links = it; refresh() } }
+        viewModelScope.launch {
+            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (l, g) ->
+                links = l
+                groups = g
+                refresh()
+            }
+        }
     }
 
     override suspend fun handleIntent(intent: InboxIntent) {
@@ -55,6 +64,7 @@ class InboxViewModel(
 
     private fun refresh() {
         val all = links ?: return
+        val groups = groups ?: return
         val now = clock.now()
         val (grouped, unsorted) = all.partition { l -> l.groupId?.let(groups::byId) != null }
         val inbox = unsorted.sortedByDescending { it.savedAt }
@@ -62,17 +72,17 @@ class InboxViewModel(
         setState {
             InboxState(
                 countText = if (inbox.size == 1) "1 link without a group" else "${inbox.size} links without a group",
-                rows = inbox.map { InboxRow(linkRow(it, now), suggestionFor(it.domain, grouped)) },
+                rows = inbox.map { InboxRow(linkRow(it, now), suggestionFor(it.domain, grouped, groups)) },
                 empty = inbox.isEmpty(),
             )
         }
     }
 
-    private fun suggestionFor(domain: String, grouped: List<SavedLink>): InboxSuggestion? {
+    private fun suggestionFor(domain: String, grouped: List<SavedLink>, groups: List<LinkGroup>): InboxSuggestion? {
         val byGroup = grouped.filter { it.domain == domain }.groupBy { it.groupId!! }
         val best = groups.filter { it.id in byGroup }
             .maxWithOrNull(compareBy({ byGroup.getValue(it.id).size }, { byGroup.getValue(it.id).maxOf { l -> l.savedAt } }))
             ?: return null
-        return InboxSuggestion(best.id, best.name, groupTint(best.id))
+        return InboxSuggestion(best.id, best.name, best.colour.tint)
     }
 }

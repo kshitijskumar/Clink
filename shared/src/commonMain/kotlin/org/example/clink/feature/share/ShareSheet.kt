@@ -71,7 +71,7 @@ fun ShareSheet(
     onSaved: (message: String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val viewModel = viewModel { ShareSheetViewModel(content, container.savedLinkStore, container.groups) }
+    val viewModel = viewModel { ShareSheetViewModel(content, container.savedLinkStore, container.observeGroups) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val sheetState = rememberBottomSheetState(
@@ -130,7 +130,9 @@ fun ShareSheetContent(
                     )
                 }
             }
-            GroupPicker(state, inter) { onIntent(ShareSheetIntent.SelectGroup(it)) }
+            if (state.groups.isNotEmpty()) {
+                GroupPicker(state, inter) { onIntent(ShareSheetIntent.SelectGroup(it)) }
+            }
             NoteField(state.note, inter) { onIntent(ShareSheetIntent.NoteChanged(it)) }
             if (state.saveError) {
                 Text(
