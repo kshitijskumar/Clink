@@ -215,6 +215,15 @@ class DeleteGroupViewModelTest {
     }
 
     @Test
+    fun emptyGroupConfirmDeletesAndSendsDeleted() = runTest {
+        val vm = newViewModel(0)
+        send(vm, DeleteGroupIntent.Confirm)
+        assertEquals(1, groupStore.deleteCalls.size)
+        assertEquals("recipes", holder.pending.value?.group?.id)
+        assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
+    }
+
+    @Test
     fun choiceIsIgnoredWhileDeleting() = runTest {
         val gated = GatedStore(groupStore)
         val vm = newViewModel(store = gated)
