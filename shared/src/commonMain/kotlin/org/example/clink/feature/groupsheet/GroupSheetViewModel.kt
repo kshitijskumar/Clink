@@ -97,7 +97,7 @@ class GroupSheetViewModel(
                 loaded = isLoaded,
                 draft = current,
                 mark = groupMark(current.name),
-                error = clash?.let { "You already have a group called ${it.name}" },
+                error = clash?.takeUnless { isSubmitting }?.let { "You already have a group called ${it.name}" },
                 canSubmit = isLoaded && !isSubmitting && !current.isBlank && clash == null && changed,
             )
         }

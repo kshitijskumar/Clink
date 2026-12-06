@@ -119,6 +119,7 @@ class GroupSheetViewModelTest {
         send(vm, GroupSheetIntent.ColourPicked(GroupColour.Rose))
         send(vm, GroupSheetIntent.Submit)
         assertEquals(listOf("Books" to GroupColour.Rose), groupStore.createCalls)
+        assertNull(vm.state.value.error)
         assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenGroup("new-group")), effectsOf(vm))
     }
 
