@@ -21,6 +21,7 @@ import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
+import org.example.clink.data.links.TestGroups
 import org.example.clink.data.links.observeGroupsOf
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -125,7 +126,7 @@ class DeleteGroupViewModelTest {
         for (mode in LinksOnDelete.entries) {
             holder.take()
             groupStore.deleteCalls.clear()
-            groupStore.groups.value = org.example.clink.data.links.TestGroups
+            groupStore.groups.value = TestGroups
             val vm = newViewModel(3)
             send(vm, DeleteGroupIntent.ChoicePicked(mode))
             send(vm, DeleteGroupIntent.Confirm)
