@@ -21,12 +21,21 @@ class GroupSheetViewModel(
     random: Random,
 ) : MviViewModel<GroupSheetState, GroupSheetIntent, GroupSheetEffect>(
     GroupSheetState(
-        title = if (mode is GroupSheetMode.Edit) "Edit group" else "New group",
-        cta = if (mode is GroupSheetMode.Edit) "Save" else "Create group",
+        title = when (mode) {
+            GroupSheetMode.Create -> "New group"
+            is GroupSheetMode.Edit -> "Edit group"
+        },
+        cta = when (mode) {
+            GroupSheetMode.Create -> "Create group"
+            is GroupSheetMode.Edit -> "Save"
+        },
         draft = GroupDraft("", GroupColour.entries.random(random)),
     ),
 ) {
-    private val editingId: String? = (mode as? GroupSheetMode.Edit)?.groupId
+    private val editingId: String? = when (mode) {
+        GroupSheetMode.Create -> null
+        is GroupSheetMode.Edit -> mode.groupId
+    }
     private var groups: List<LinkGroup> = emptyList()
     private var original: GroupDraft? = null
     private var draft: GroupDraft = state.value.draft
@@ -96,7 +105,10 @@ class GroupSheetViewModel(
         val isLoaded = loaded
         val isSubmitting = submitting
         val clash = current.clashIn(groups, editingId)
-        val changed = mode is GroupSheetMode.Create || current.normalised() != original
+        val changed = when (mode) {
+            GroupSheetMode.Create -> true
+            is GroupSheetMode.Edit -> current.normalised() != original
+        }
         setState {
             copy(
                 loaded = isLoaded,
