@@ -42,6 +42,7 @@ class GroupSheetViewModel(
     private var loaded = false
     private var submitting = false
     private var dismissRequested = false
+    private var closing = false
 
     init {
         viewModelScope.launch {
@@ -71,12 +72,16 @@ class GroupSheetViewModel(
                 recompute()
             }
             GroupSheetIntent.Submit -> submit()
-            GroupSheetIntent.Dismiss -> if (submitting) dismissRequested = true else sendEffect(GroupSheetEffect.Close)
+            GroupSheetIntent.Dismiss -> when {
+                closing -> Unit
+                submitting -> dismissRequested = true
+                else -> close()
+            }
         }
     }
 
     private suspend fun submit() {
-        if (!state.value.canSubmit) return
+        if (closing || !state.value.canSubmit) return
         submitting = true
         recompute()
         val out = draft.normalised()
@@ -85,15 +90,20 @@ class GroupSheetViewModel(
                 GroupSheetMode.Create -> sendEffect(GroupSheetEffect.OpenGroup(store.create(out.name, out.colour)))
                 is GroupSheetMode.Edit -> {
                     store.update(mode.groupId, out.name, out.colour)
-                    sendEffect(GroupSheetEffect.Close)
+                    close()
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             submitting = false
-            if (dismissRequested) sendEffect(GroupSheetEffect.Close) else recompute()
+            if (dismissRequested) close() else recompute()
         }
+    }
+
+    private suspend fun close() {
+        closing = true
+        sendEffect(GroupSheetEffect.Close)
     }
 
     private fun capped(text: String): String {

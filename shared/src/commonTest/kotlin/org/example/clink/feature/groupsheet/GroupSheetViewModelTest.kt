@@ -280,6 +280,30 @@ class GroupSheetViewModelTest {
     }
 
     @Test
+    fun submitAfterDismissCreatesNothing() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Dismiss)
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(emptyList(), groupStore.createCalls)
+    }
+
+    @Test
+    fun submitAfterDismissedFailedCreateCreatesNothingMore() = runTest {
+        val store = GatedGroupStore().apply { fail = true }
+        val vm = gatedViewModel(store, GroupSheetMode.Create)
+        type(vm, "Books")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        send(vm, GroupSheetIntent.NameChanged("Books 2"))
+        send(vm, GroupSheetIntent.Submit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.createCalls)
+    }
+
+    @Test
     fun dismissDuringEditThenFailureCloses() = runTest {
         val store = GatedGroupStore().apply { fail = true }
         val vm = gatedViewModel(store, GroupSheetMode.Edit("recipes"))
