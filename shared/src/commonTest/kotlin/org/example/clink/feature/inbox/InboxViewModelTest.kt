@@ -14,7 +14,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -110,7 +110,7 @@ class InboxViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink, resumed: Boolean = true): InboxViewModel {
         store.links.value = links.toList()
-        val vm = InboxViewModel(store, FixedGroups, clock, actions)
+        val vm = InboxViewModel(store, observeGroupsOf(), clock, actions)
         advanceUntilIdle()
         if (resumed) send(vm, InboxIntent.Resumed)
         return vm
@@ -168,7 +168,7 @@ class InboxViewModelTest {
     fun emptyInboxAndBeforeFirstEmission() = runTest {
         val silent = InboxViewModel(object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = emptyFlow()
-        }, FixedGroups, clock, actions)
+        }, observeGroupsOf(), clock, actions)
         advanceUntilIdle()
         assertFalse(silent.state.value.empty)
         assertEquals("", silent.state.value.countText)

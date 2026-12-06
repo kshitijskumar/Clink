@@ -14,7 +14,13 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.TestGroups
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -93,6 +99,7 @@ class HomeViewModelTest {
     private val clock = MutableClock(now)
     private val store = FakeSavedLinkStore()
     private val actions = FakeLinkActions()
+    private val groupStore = FakeGroupStore()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -113,7 +120,7 @@ class HomeViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
-        val vm = HomeViewModel(store, FixedGroups, clock, actions)
+        val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -128,7 +135,7 @@ class HomeViewModelTest {
     @Test
     fun loadingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, FixedGroups, clock, actions)
+        val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -136,13 +143,14 @@ class HomeViewModelTest {
     @Test
     fun resumedBeforeFirstEmissionStaysLoading() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, FixedGroups, clock, actions)
+        val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
         send(vm, HomeIntent.Resumed)
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
 
     @Test
-    fun noLinksIsEmpty() = runTest {
+    fun noLinksAndNoGroupsIsEmpty() = runTest {
+        groupStore.groups.value = emptyList()
         val vm = newViewModel()
         assertEquals(HomeLibrary.Empty, vm.state.value.library)
     }
@@ -155,6 +163,7 @@ class HomeViewModelTest {
 
     @Test
     fun firstSaveSwitchesEmptyToLinksLive() = runTest {
+        groupStore.groups.value = emptyList()
         val vm = newViewModel()
         assertEquals(HomeLibrary.Empty, vm.state.value.library)
         store.links.value = listOf(link("a"))
@@ -164,6 +173,7 @@ class HomeViewModelTest {
 
     @Test
     fun removingAllLinksSwitchesBackToEmpty() = runTest {
+        groupStore.groups.value = emptyList()
         val vm = newViewModel(link("a"))
         assertEquals(HomeLibrary.Links, vm.state.value.library)
         store.links.value = emptyList()
@@ -175,8 +185,8 @@ class HomeViewModelTest {
     fun emptyGroupsShowNoLinksYet() = runTest {
         val vm = newViewModel(link("a", groupId = null))
         val groups = vm.state.value.groups
-        assertEquals(listOf("recipes", "dev-reads", "games"), groups.map { it.id })
-        assertEquals(listOf("Recipes", "Dev reads", "Games"), groups.map { it.name })
+        assertEquals(listOf("dev-reads", "games", "recipes"), groups.map { it.id })
+        assertEquals(listOf("Dev reads", "Games", "Recipes"), groups.map { it.name })
         assertEquals(listOf(0, 0, 0), groups.map { it.count })
         assertEquals(listOf("No links yet", "No links yet", "No links yet"), groups.map { it.addedText })
         assertEquals(listOf(emptyList(), emptyList(), emptyList()), groups.map { it.sources })
@@ -212,13 +222,13 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun tiedNewestKeepFixedOrder() = runTest {
+    fun tiedNewestKeepAlphabeticalOrder() = runTest {
         val vm = newViewModel(
             link("a", "games", ago = 1.hours),
             link("b", "dev-reads", ago = 1.hours),
             link("c", "recipes", ago = 1.hours),
         )
-        assertEquals(listOf("recipes", "dev-reads", "games"), vm.state.value.groups.map { it.id })
+        assertEquals(listOf("dev-reads", "games", "recipes"), vm.state.value.groups.map { it.id })
     }
 
     @Test
@@ -254,7 +264,7 @@ class HomeViewModelTest {
         )
         for ((ago, expected) in cases) {
             store.links.value = listOf(link("a", ago = ago))
-            val vm = HomeViewModel(store, FixedGroups, clock, actions)
+            val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
             advanceUntilIdle()
             assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
         }
@@ -345,6 +355,68 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("games", "recipes", "dev-reads"), vm.state.value.groups.map { it.id })
         assertEquals(1, vm.state.value.groups.first().count)
+    }
+
+    @Test
+    fun groupsWithoutLinksFollowGroupsWithLinksInAlphabeticalOrder() = runTest {
+        groupStore.groups.value = TestGroups + listOf(LinkGroup("art", "art", GroupColour.Rose))
+        val vm = newViewModel(link("a", "recipes"))
+        assertEquals(listOf("recipes", "art", "dev-reads", "games"), vm.state.value.groups.map { it.id })
+    }
+
+    @Test
+    fun groupsWithoutLinksShowLinksLibraryWithCards() = runTest {
+        val vm = newViewModel()
+        assertEquals(HomeLibrary.Links, vm.state.value.library)
+        assertEquals(3, vm.state.value.groups.size)
+    }
+
+    @Test
+    fun stateStaysLoadingUntilGroupsEmit() = runTest {
+        val vm = HomeViewModel(
+            store,
+            ObserveGroups(object : GroupStore by groupStore {
+                override fun watchAll() = kotlinx.coroutines.flow.emptyFlow<List<LinkGroup>>()
+            }),
+            clock, actions,
+        )
+        store.links.value = listOf(link("a"))
+        advanceUntilIdle()
+        assertEquals(HomeLibrary.Loading, vm.state.value.library)
+    }
+
+    @Test
+    fun renamedGroupCardShowsNewNameMarkAndTint() = runTest {
+        val vm = newViewModel(link("a"))
+        groupStore.update("recipes", "Zeta", GroupColour.Rose)
+        advanceUntilIdle()
+        val card = vm.state.value.groups.first { it.id == "recipes" }
+        assertEquals("Zeta", card.name)
+        assertEquals('Z', card.letter)
+        assertEquals(Color(0xFFF7DDE0), card.tint)
+    }
+
+    @Test
+    fun newGroupTappedWhenResumedSendsEffect() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.Resumed)
+        send(vm, HomeIntent.NewGroupTapped)
+        val effects = mutableListOf<HomeEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<HomeEffect>(HomeEffect.OpenNewGroup), effects)
+    }
+
+    @Test
+    fun newGroupTappedWhenNotResumedSendsNothing() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.NewGroupTapped)
+        val effects = mutableListOf<HomeEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(emptyList(), effects)
     }
 
     @Test

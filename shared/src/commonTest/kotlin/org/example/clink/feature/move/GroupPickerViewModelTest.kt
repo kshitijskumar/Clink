@@ -12,7 +12,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -73,7 +76,7 @@ class GroupPickerViewModelTest {
             link("c", "recipes"),
             link("d", "recipes"),
         )
-        val vm = GroupPickerViewModel(url, store, FixedGroups)
+        val vm = GroupPickerViewModel(url, store, observeGroupsOf())
         advanceUntilIdle()
         return vm
     }
@@ -96,18 +99,32 @@ class GroupPickerViewModelTest {
     @Test
     fun rowsAreGroupsInOrderThenInbox() = runTest {
         val s = newViewModel().state.value
-        assertEquals(listOf("Recipes", "Dev reads", "Games", "Inbox"), s.rows.map { it.name })
-        assertEquals(listOf('R', 'D', 'G', 'I'), s.rows.map { it.letter })
+        assertEquals(listOf("Dev reads", "Games", "Recipes", "Inbox"), s.rows.map { it.name })
+        assertEquals(listOf('D', 'G', 'R', 'I'), s.rows.map { it.letter })
         assertEquals("Some title", s.title)
         assertEquals("Keep in Dev reads", s.cta)
         assertEquals("Current group · 2 links", s.rows.single { it.name == "Dev reads" }.subtitle)
     }
 
     @Test
+    fun letterFollowsGroupMark() = runTest {
+        val groupStore = FakeGroupStore(
+            listOf(
+                LinkGroup("a", "2048 game", GroupColour.Blue),
+                LinkGroup("b", "🎮", GroupColour.Rose),
+            ),
+        )
+        store.links.value = listOf(link(url, "a"))
+        val vm = GroupPickerViewModel(url, store, observeGroupsOf(groupStore))
+        advanceUntilIdle()
+        assertEquals(listOf('G', '#', 'I'), vm.state.value.rows.map { it.letter })
+    }
+
+    @Test
     fun subtitlesShowCurrentCountsAndNoGroup() = runTest {
         val s = newViewModel().state.value
         assertEquals(
-            listOf("2 links", "Current group · 2 links", "0 links", "No group"),
+            listOf("Current group · 2 links", "0 links", "2 links", "No group"),
             s.rows.map { it.subtitle },
         )
     }
@@ -115,7 +132,7 @@ class GroupPickerViewModelTest {
     @Test
     fun singularLinkCount() = runTest {
         store.links.value = listOf(link(url, "games"))
-        val vm = GroupPickerViewModel(url, store, FixedGroups)
+        val vm = GroupPickerViewModel(url, store, observeGroupsOf())
         advanceUntilIdle()
         assertEquals("Current group · 1 link", vm.state.value.rows.single { it.groupId == "games" }.subtitle)
     }
@@ -146,7 +163,7 @@ class GroupPickerViewModelTest {
     @Test
     fun pickAndConfirmDoNothingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = GroupPickerViewModel(url, store, FixedGroups)
+        val vm = GroupPickerViewModel(url, store, observeGroupsOf())
         advanceUntilIdle()
         send(vm, GroupPickerIntent.Pick("games"))
         send(vm, GroupPickerIntent.Confirm)

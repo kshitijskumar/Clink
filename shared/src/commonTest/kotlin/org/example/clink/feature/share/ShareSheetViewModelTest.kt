@@ -12,7 +12,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -78,6 +81,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShareSheetViewModelTest {
     private val store = FakeSavedLinkStore()
+    private val groupStore = FakeGroupStore()
 
     @BeforeTest
     fun setUp() {
@@ -93,7 +97,7 @@ class ShareSheetViewModelTest {
         text: String? = "https://example.com/page",
         subject: String? = null,
         sender: String? = null,
-    ) = ShareSheetViewModel(SharedContent(text, subject, sender), store, FixedGroups)
+    ) = ShareSheetViewModel(SharedContent(text, subject, sender), store, observeGroupsOf(groupStore))
 
     private fun TestScope.effectsOf(vm: ShareSheetViewModel): List<ShareSheetEffect> {
         advanceUntilIdle()
@@ -331,5 +335,23 @@ class ShareSheetViewModelTest {
 
         assertTrue(store.saveCalls.isEmpty())
         assertTrue(effectsOf(vm).isEmpty())
+    }
+
+    @Test
+    fun groupAddedAfterOpeningAppearsInState() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
+        groupStore.create("Books", GroupColour.Rose)
+        advanceUntilIdle()
+        assertEquals(true, vm.state.value.groups.any { it.name == "Books" })
+    }
+
+    @Test
+    fun noGroupsMeansEmptyListAndNoGroupSave() = runTest {
+        groupStore.groups.value = emptyList()
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(emptyList<LinkGroup>(), vm.state.value.groups)
+        assertFalse(vm.state.value.canSaveToGroup)
     }
 }

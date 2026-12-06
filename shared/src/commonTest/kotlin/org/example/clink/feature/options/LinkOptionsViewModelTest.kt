@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.FixedGroups
+import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -97,7 +97,7 @@ class LinkOptionsViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): LinkOptionsViewModel {
         store.links.value = links.toList()
-        val vm = LinkOptionsViewModel(url, store, FixedGroups, actions)
+        val vm = LinkOptionsViewModel(url, store, observeGroupsOf(), actions)
         advanceUntilIdle()
         return vm
     }
@@ -232,7 +232,7 @@ class LinkOptionsViewModelTest {
     @Test
     fun dismissClosesEvenBeforeLoaded() = runTest {
         store.silent = true
-        val vm = LinkOptionsViewModel(url, store, FixedGroups, actions)
+        val vm = LinkOptionsViewModel(url, store, observeGroupsOf(), actions)
         send(vm, LinkOptionsIntent.Dismiss)
         assertEquals(listOf(LinkOptionsEffect.Close), drainEffects(vm))
     }
@@ -240,7 +240,7 @@ class LinkOptionsViewModelTest {
     @Test
     fun otherIntentsAreIgnoredBeforeLoaded() = runTest {
         store.silent = true
-        val vm = LinkOptionsViewModel(url, store, FixedGroups, actions)
+        val vm = LinkOptionsViewModel(url, store, observeGroupsOf(), actions)
         send(vm, LinkOptionsIntent.Delete)
         assertEquals(emptyList(), store.deleteCalls)
         assertEquals(emptyList<LinkOptionsEffect>(), drainEffects(vm))
