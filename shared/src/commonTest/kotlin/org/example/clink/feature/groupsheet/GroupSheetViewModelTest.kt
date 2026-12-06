@@ -73,6 +73,15 @@ class GroupSheetViewModelTest {
     }
 
     @Test
+    fun defaultColourFollowsTheInjectedRandom() = runTest {
+        (1..6).forEach { seed ->
+            val vm = GroupSheetViewModel(GroupSheetMode.Create, observeGroupsOf(groupStore), groupStore, Random(seed))
+            advanceUntilIdle()
+            assertEquals(GroupColour.entries.random(Random(seed)), vm.state.value.draft.colour, "seed $seed")
+        }
+    }
+
+    @Test
     fun blankOrSpacesOnlyNamesDisableSubmit() = runTest {
         val vm = newViewModel()
         type(vm, "")
@@ -268,6 +277,18 @@ class GroupSheetViewModelTest {
         store.gate.complete(Unit)
         assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
         assertEquals(1, store.createCalls)
+    }
+
+    @Test
+    fun dismissDuringEditThenFailureCloses() = runTest {
+        val store = GatedGroupStore().apply { fail = true }
+        val vm = gatedViewModel(store, GroupSheetMode.Edit("recipes"))
+        type(vm, "Cooking")
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+        store.gate.complete(Unit)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+        assertEquals(1, store.updateCalls)
     }
 
     @Test
