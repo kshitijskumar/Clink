@@ -117,14 +117,13 @@ fun DeleteGroupSheet(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val shape = RoundedCornerShape(14.dp)
                 ActionButton(
                     "Cancel", Modifier.weight(1f), !state.busy, inter,
-                    Modifier.background(Surface).border(1.dp, ControlBorder, shape), Ink,
+                    background = Surface, textColor = Ink, outlined = true,
                 ) { onIntent(DeleteGroupIntent.Dismiss) }
                 ActionButton(
                     state.confirmLabel, Modifier.weight(1f), !state.busy, inter,
-                    Modifier.background(DeleteRed), Color.White,
+                    background = DeleteRed, textColor = Color.White, outlined = false,
                 ) { onIntent(DeleteGroupIntent.Confirm) }
             }
         }
@@ -137,12 +136,15 @@ private fun ActionButton(
     modifier: Modifier,
     enabled: Boolean,
     inter: FontFamily,
-    look: Modifier,
+    background: Color,
     textColor: Color,
+    outlined: Boolean,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier.height(52.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(14.dp)).then(look)
+        modifier.height(52.dp).alpha(if (enabled) 1f else 0.4f).clip(shape).background(background)
+            .then(if (outlined) Modifier.border(1.dp, ControlBorder, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
