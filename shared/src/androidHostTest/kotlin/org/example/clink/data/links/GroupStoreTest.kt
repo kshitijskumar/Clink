@@ -174,7 +174,8 @@ class GroupStoreTest {
         assertEquals(emptyMap(), f.links())
         f.store.restore(deleted)
         assertEquals(before, f.links())
-        assertEquals(listOf(id), f.store.watchAll().first().map { it.id })
+        assertEquals(listOf(LinkGroup(id, "Books", GroupColour.Rose)), f.store.watchAll().first())
+        assertEquals(5_000L, f.database.groupQueries.selectById(id).executeAsOne().createdAtEpochMillis)
     }
 
     @Test
