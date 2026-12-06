@@ -61,6 +61,7 @@ fun GroupDetailScreen(
     onOpenLinkOptions: (String) -> Unit,
     onOpenGroupOptions: () -> Unit,
     onEditGroup: (String) -> Unit,
+    onDeleteGroup: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -73,6 +74,7 @@ fun GroupDetailScreen(
             is GroupDetailEffect.OpenLinkOptions -> onOpenLinkOptions(it.url)
             GroupDetailEffect.OpenGroupOptions -> onOpenGroupOptions()
             is GroupDetailEffect.OpenEditGroup -> onEditGroup(it.groupId)
+            GroupDetailEffect.OpenDeleteGroup -> onDeleteGroup()
         }
     }
 

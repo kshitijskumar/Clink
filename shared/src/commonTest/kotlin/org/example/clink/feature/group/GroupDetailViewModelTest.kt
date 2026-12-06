@@ -198,6 +198,17 @@ class GroupDetailViewModelTest {
     }
 
     @Test
+    fun deleteTappedOpensDeleteGroup() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.DeleteTapped)
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenDeleteGroup), effects)
+    }
+
+    @Test
     fun unknownGroupLeavesHeaderNullAfterEmission() = runTest {
         val vm = newViewModel(link("a"), groupId = "missing")
         assertNull(vm.state.value.header)

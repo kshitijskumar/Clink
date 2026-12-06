@@ -48,6 +48,7 @@ class GroupDetailViewModel(
             is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkOptions(intent.url))
             GroupDetailIntent.MoreTapped -> if (resumed) sendEffect(GroupDetailEffect.OpenGroupOptions)
             GroupDetailIntent.RenameTapped -> sendEffect(GroupDetailEffect.OpenEditGroup(groupId))
+            GroupDetailIntent.DeleteTapped -> sendEffect(GroupDetailEffect.OpenDeleteGroup)
             GroupDetailIntent.Resumed -> {
                 resumed = true
                 refresh()

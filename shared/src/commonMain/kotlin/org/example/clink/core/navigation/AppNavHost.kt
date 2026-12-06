@@ -78,6 +78,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                 onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
                 onOpenGroupOptions = { groupOptions = true },
                 onEditGroup = { groupOptions = false; editGroup = it },
+                onDeleteGroup = { groupOptions = false; deleteGroup = true },
                 showMessage = showMessage,
             )
             LinkSheetHost(
@@ -89,7 +90,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                 GroupOptionsSheet(
                     header,
                     onRename = { detail.onIntent(GroupDetailIntent.RenameTapped) },
-                    onDelete = { groupOptions = false; deleteGroup = true },
+                    onDelete = { detail.onIntent(GroupDetailIntent.DeleteTapped) },
                     onDismiss = { groupOptions = false },
                 )
             }
