@@ -2,6 +2,7 @@ package org.example.clink.data.links
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.time.Instant
 
 internal val TestGroups: List<LinkGroup> = listOf(
     LinkGroup("recipes", "Recipes", GroupColour.Peach),
@@ -13,6 +14,9 @@ internal class FakeGroupStore(initial: List<LinkGroup> = TestGroups) : GroupStor
     val groups = MutableStateFlow(initial)
     val createCalls = mutableListOf<Pair<String, GroupColour>>()
     val updateCalls = mutableListOf<Triple<String, String, GroupColour>>()
+    val deleteCalls = mutableListOf<Pair<String, LinksOnDelete>>()
+    val restoreCalls = mutableListOf<DeletedGroup>()
+    var deleteResult: DeletedGroup? = null
     var nextId = "new-group"
     var failWrites = false
 
@@ -29,6 +33,20 @@ internal class FakeGroupStore(initial: List<LinkGroup> = TestGroups) : GroupStor
         updateCalls += Triple(id, name, colour)
         if (failWrites) error("write failed")
         groups.value = groups.value.map { if (it.id == id) it.copy(name = name, colour = colour) else it }
+    }
+
+    override suspend fun delete(id: String, linksOnDelete: LinksOnDelete): DeletedGroup? {
+        deleteCalls += id to linksOnDelete
+        if (failWrites) error("write failed")
+        val group = groups.value.byId(id) ?: return null
+        groups.value = groups.value.filterNot { it.id == id }
+        return deleteResult ?: DeletedGroup(group, Instant.fromEpochMilliseconds(0), linksOnDelete, emptyList())
+    }
+
+    override suspend fun restore(deleted: DeletedGroup) {
+        restoreCalls += deleted
+        if (failWrites) error("write failed")
+        groups.value += deleted.group
     }
 }
 

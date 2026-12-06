@@ -14,7 +14,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.TestGroups
 import org.example.clink.data.links.LinkGroup
@@ -247,6 +249,10 @@ class GroupSheetViewModelTest {
             gate.await()
             if (fail) error("write failed")
         }
+
+        override suspend fun delete(id: String, linksOnDelete: LinksOnDelete): DeletedGroup? = error("not used")
+
+        override suspend fun restore(deleted: DeletedGroup) = error("not used")
     }
 
     private fun TestScope.gatedViewModel(store: GatedGroupStore, mode: GroupSheetMode): GroupSheetViewModel {
