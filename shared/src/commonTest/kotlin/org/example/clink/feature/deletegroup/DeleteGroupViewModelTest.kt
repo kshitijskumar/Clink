@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -18,7 +19,9 @@ import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
+import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.TestGroups
@@ -171,6 +174,44 @@ class DeleteGroupViewModelTest {
             inner.groups.value = inner.groups.value.filterNot { it.id == id }
             return DeletedGroup(group, Instant.fromEpochMilliseconds(0), linksOnDelete, emptyList())
         }
+    }
+
+    @Test
+    fun repeatDismissSendsOneClose() = runTest {
+        val vm = newViewModel()
+        send(vm, DeleteGroupIntent.Dismiss)
+        send(vm, DeleteGroupIntent.Dismiss)
+        assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Close), effectsOf(vm))
+    }
+
+    @Test
+    fun confirmAfterCloseMakesNoStoreCall() = runTest {
+        val vm = newViewModel()
+        send(vm, DeleteGroupIntent.Dismiss)
+        send(vm, DeleteGroupIntent.Confirm)
+        assertEquals(emptyList(), groupStore.deleteCalls)
+        assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Close), effectsOf(vm))
+    }
+
+    @Test
+    fun confirmAfterDeletedMakesNoSecondStoreCall() = runTest {
+        val vm = newViewModel()
+        send(vm, DeleteGroupIntent.Confirm)
+        send(vm, DeleteGroupIntent.Confirm)
+        send(vm, DeleteGroupIntent.Dismiss)
+        assertEquals(1, groupStore.deleteCalls.size)
+        assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
+    }
+
+    @Test
+    fun confirmBeforeTheGroupLoadsMakesNoStoreCall() = runTest {
+        val silent = object : GroupStore by groupStore {
+            override fun watchAll(): Flow<List<LinkGroup>> = emptyFlow()
+        }
+        val vm = DeleteGroupViewModel("recipes", links, ObserveGroups(silent), groupStore, holder)
+        send(vm, DeleteGroupIntent.Confirm)
+        assertFalse(vm.state.value.loaded)
+        assertEquals(emptyList(), groupStore.deleteCalls)
     }
 
     @Test
