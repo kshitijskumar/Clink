@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.GroupColour
@@ -102,7 +103,7 @@ class HomeViewModelTest {
     private val store = FakeSavedLinkStore()
     private val actions = FakeLinkActions()
     private val groupStore = FakeGroupStore()
-    private val deletedGroup = MutableStateFlow<DeletedGroup?>(null)
+    private val deletedGroups = DeletedGroupHolder()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -123,7 +124,7 @@ class HomeViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
-        val vm = HomeViewModel(store, groupStore, deletedGroup, observeGroupsOf(groupStore), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -138,7 +139,7 @@ class HomeViewModelTest {
     @Test
     fun loadingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, groupStore, deletedGroup, observeGroupsOf(groupStore), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -146,7 +147,7 @@ class HomeViewModelTest {
     @Test
     fun resumedBeforeFirstEmissionStaysLoading() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, groupStore, deletedGroup, observeGroupsOf(groupStore), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
         send(vm, HomeIntent.Resumed)
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -267,7 +268,7 @@ class HomeViewModelTest {
         )
         for ((ago, expected) in cases) {
             store.links.value = listOf(link("a", ago = ago))
-            val vm = HomeViewModel(store, groupStore, deletedGroup, observeGroupsOf(groupStore), clock, actions)
+            val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
             advanceUntilIdle()
             assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
         }
@@ -377,7 +378,7 @@ class HomeViewModelTest {
     @Test
     fun stateStaysLoadingUntilGroupsEmit() = runTest {
         val vm = HomeViewModel(
-            store, groupStore, deletedGroup,
+            store, groupStore, deletedGroups,
             ObserveGroups(object : GroupStore by groupStore {
                 override fun watchAll() = kotlinx.coroutines.flow.emptyFlow<List<LinkGroup>>()
             }),
@@ -516,7 +517,7 @@ class HomeViewModelTest {
 
     private fun TestScope.resumedWith(d: DeletedGroup?): HomeViewModel {
         val vm = newViewModel(link("a", groupId = null))
-        deletedGroup.value = d
+        d?.let(deletedGroups::offer)
         send(vm, HomeIntent.Resumed)
         return vm
     }
@@ -534,7 +535,7 @@ class HomeViewModelTest {
         for ((d, text) in cases) {
             val vm = resumedWith(d)
             assertEquals(text, vm.state.value.undoMessage)
-            assertNull(deletedGroup.value)
+            assertNull(deletedGroups.pending.value)
         }
     }
 

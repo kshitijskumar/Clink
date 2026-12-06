@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinksOnDelete
@@ -45,7 +46,7 @@ private class LinksOnlyStore : SavedLinkStore {
 class DeleteGroupViewModelTest {
     private val groupStore = FakeGroupStore()
     private val links = LinksOnlyStore()
-    private val holder = MutableStateFlow<DeletedGroup?>(null)
+    private val holder = DeletedGroupHolder()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -120,15 +121,15 @@ class DeleteGroupViewModelTest {
     @Test
     fun confirmDeletesWithEachChoiceAndHandsOffTheResult() = runTest {
         for (mode in LinksOnDelete.entries) {
-            holder.value = null
+            holder.take()
             groupStore.deleteCalls.clear()
             groupStore.groups.value = org.example.clink.data.links.TestGroups
             val vm = newViewModel(3)
             send(vm, DeleteGroupIntent.ChoicePicked(mode))
             send(vm, DeleteGroupIntent.Confirm)
             assertEquals(listOf("recipes" to mode), groupStore.deleteCalls)
-            assertEquals("recipes", holder.value?.group?.id)
-            assertEquals(mode, holder.value?.linksOnDelete)
+            assertEquals("recipes", holder.pending.value?.group?.id)
+            assertEquals(mode, holder.pending.value?.linksOnDelete)
             assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
         }
     }
@@ -139,7 +140,7 @@ class DeleteGroupViewModelTest {
         send(vm, DeleteGroupIntent.Dismiss)
         assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Close), effectsOf(vm))
         assertEquals(emptyList(), groupStore.deleteCalls)
-        assertNull(holder.value)
+        assertNull(holder.pending.value)
     }
 
     @Test
@@ -148,7 +149,7 @@ class DeleteGroupViewModelTest {
         groupStore.failWrites = true
         send(vm, DeleteGroupIntent.Confirm)
         assertEquals(emptyList(), effectsOf(vm))
-        assertNull(holder.value)
+        assertNull(holder.pending.value)
         assertFalse(vm.state.value.busy)
         groupStore.failWrites = false
         send(vm, DeleteGroupIntent.Confirm)
@@ -192,7 +193,7 @@ class DeleteGroupViewModelTest {
         gated.gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Close), effectsOf(vm))
-        assertNull(holder.value)
+        assertNull(holder.pending.value)
     }
 
     @Test

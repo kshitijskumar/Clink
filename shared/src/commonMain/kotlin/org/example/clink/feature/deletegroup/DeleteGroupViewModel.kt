@@ -2,12 +2,11 @@ package org.example.clink.feature.deletegroup
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.linksText
-import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
@@ -20,7 +19,7 @@ class DeleteGroupViewModel(
     savedLinkStore: SavedLinkStore,
     observeGroups: ObserveGroups,
     private val groupStore: GroupStore,
-    private val deletedGroup: MutableStateFlow<DeletedGroup?>,
+    private val deletedGroups: DeletedGroupHolder,
 ) : MviViewModel<DeleteGroupState, DeleteGroupIntent, DeleteGroupEffect>(DeleteGroupState()) {
 
     private var group: LinkGroup? = null
@@ -62,7 +61,7 @@ class DeleteGroupViewModel(
         deleting = true
         recompute()
         try {
-            deletedGroup.value = groupStore.delete(groupId, choice)
+            groupStore.delete(groupId, choice)?.let(deletedGroups::offer)
             closing = true
             sendEffect(DeleteGroupEffect.Deleted)
         } catch (e: CancellationException) {

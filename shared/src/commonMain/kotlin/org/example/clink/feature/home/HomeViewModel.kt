@@ -2,9 +2,7 @@ package org.example.clink.feature.home
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.url.LinkActions
@@ -16,6 +14,7 @@ import org.example.clink.core.ui.relativeTime
 import org.example.clink.core.ui.tint
 import org.example.clink.core.ui.linksText
 import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
@@ -28,7 +27,7 @@ import kotlin.time.Instant
 class HomeViewModel(
     private val store: SavedLinkStore,
     private val groupStore: GroupStore,
-    private val deletedGroup: MutableStateFlow<DeletedGroup?>,
+    private val deletedGroups: DeletedGroupHolder,
     private val observeGroups: ObserveGroups,
     private val clock: Clock,
     private val actions: LinkActions,
@@ -62,7 +61,7 @@ class HomeViewModel(
             HomeIntent.NewGroupTapped -> if (resumed) sendEffect(HomeEffect.OpenNewGroup)
             HomeIntent.Resumed -> {
                 resumed = true
-                deletedGroup.getAndUpdate { null }?.let { deleted ->
+                deletedGroups.take()?.let { deleted ->
                     pending = deleted
                     setState { copy(undoMessage = undoText(deleted)) }
                 }

@@ -45,7 +45,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         composable<HomeRoute> { entry ->
             var newGroup by remember { mutableStateOf(false) }
             HomeScreen(
-                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroup, container.observeGroups, container.clock, container.linkActions) },
+                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeGroups, container.clock, container.linkActions) },
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
                 onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
                 onNewGroup = { newGroup = true },
@@ -106,7 +106,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             if (deleteGroup) {
                 DeleteGroupSheet(
                     rememberSheetViewModel(id) {
-                        DeleteGroupViewModel(id, container.savedLinkStore, container.observeGroups, container.groupStore, container.deletedGroup)
+                        DeleteGroupViewModel(id, container.savedLinkStore, container.observeGroups, container.groupStore, container.deletedGroups)
                     },
                     onClose = { deleteGroup = false },
                     onDeleted = { deleteGroup = false; deleted = true },
