@@ -33,9 +33,9 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (l, g) ->
-                links = l
-                groups = g
+            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (latestLinks, latestGroups) ->
+                links = latestLinks
+                groups = latestGroups
                 refresh()
             }
         }
