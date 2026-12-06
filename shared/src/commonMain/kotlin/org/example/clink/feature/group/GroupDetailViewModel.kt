@@ -7,8 +7,10 @@ import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.linkRow
+import org.example.clink.core.ui.linksText
 import org.example.clink.core.ui.tint
 import org.example.clink.core.url.LinkActions
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLink
@@ -21,12 +23,15 @@ class GroupDetailViewModel(
     private val groupId: String,
     private val store: SavedLinkStore,
     private val observeGroups: ObserveGroups,
+    private val deletedGroups: DeletedGroupHolder,
     private val clock: Clock,
     private val actions: LinkActions,
 ) : MviViewModel<GroupDetailState, GroupDetailIntent, GroupDetailEffect>(GroupDetailState()) {
     private var links: List<SavedLink>? = null
     private var groups: List<LinkGroup>? = null
     private var resumed = false
+    private var gone = false
+    private var closed = false
 
     init {
         viewModelScope.launch {
@@ -34,6 +39,12 @@ class GroupDetailViewModel(
                 links = latestLinks
                 groups = latestGroups
                 refresh()
+            }
+        }
+        viewModelScope.launch {
+            deletedGroups.pending.collect {
+                gone = it?.group?.id == groupId
+                closeIfGone()
             }
         }
     }
@@ -47,11 +58,20 @@ class GroupDetailViewModel(
             is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkOptions(intent.url))
             GroupDetailIntent.MoreTapped -> if (resumed) sendEffect(GroupDetailEffect.OpenGroupOptions)
             GroupDetailIntent.RenameTapped -> sendEffect(GroupDetailEffect.OpenEditGroup(groupId))
+            GroupDetailIntent.DeleteTapped -> sendEffect(GroupDetailEffect.OpenDeleteGroup)
             GroupDetailIntent.Resumed -> {
                 resumed = true
                 refresh()
+                closeIfGone()
             }
             GroupDetailIntent.Paused -> resumed = false
+        }
+    }
+
+    private suspend fun closeIfGone() {
+        if (resumed && gone && !closed) {
+            closed = true
+            sendEffect(GroupDetailEffect.Close)
         }
     }
 
@@ -65,7 +85,7 @@ class GroupDetailViewModel(
         val group = groups.byId(groupId) ?: return GroupDetailState(filter = filter)
         val mine = all.filter { it.groupId == group.id }.sortedByDescending { it.savedAt }
         val unread = mine.count { !it.isRead }
-        val countText = if (mine.size == 1) "1 link" else "${mine.size} links"
+        val countText = linksText(mine.size)
         val summary = countText +
             (if (unread > 0) " · $unread unread" else "")
         val visible = if (filter == LinkFilter.Unread) mine.filter { !it.isRead } else mine

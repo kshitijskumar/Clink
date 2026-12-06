@@ -31,6 +31,7 @@ sealed interface GroupDetailIntent {
     data class LinkOptionsRequested(val url: String) : GroupDetailIntent
     data object MoreTapped : GroupDetailIntent
     data object RenameTapped : GroupDetailIntent
+    data object DeleteTapped : GroupDetailIntent
     data object Resumed : GroupDetailIntent
     data object Paused : GroupDetailIntent
 }
@@ -40,4 +41,6 @@ sealed interface GroupDetailEffect {
     data class OpenLinkOptions(val url: String) : GroupDetailEffect
     data object OpenGroupOptions : GroupDetailEffect
     data class OpenEditGroup(val groupId: String) : GroupDetailEffect
+    data object OpenDeleteGroup : GroupDetailEffect
+    data object Close : GroupDetailEffect
 }

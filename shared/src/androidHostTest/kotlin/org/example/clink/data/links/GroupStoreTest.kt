@@ -1,6 +1,8 @@
 package org.example.clink.data.links
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -12,6 +14,7 @@ import org.example.clink.data.db.ClinkDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -79,5 +82,154 @@ class GroupStoreTest {
         store.update(id, "Reading", GroupColour.Mint)
         runCurrent()
         assertEquals(listOf(LinkGroup(id, "Reading", GroupColour.Mint)), emissions.last())
+    }
+
+    private fun Fixture.addLink(
+        url: String,
+        groupId: String?,
+        isRead: Boolean = false,
+        note: String? = "note",
+        savedAt: Long = 1_000,
+    ) {
+        database.savedLinkQueries.restore(url, "Title $url", "example.com", "Chrome", groupId, note, savedAt, isRead)
+    }
+
+    private fun Fixture.links() = database.savedLinkQueries.selectAll().executeAsList().associateBy { it.url }
+
+    @Test
+    fun deleteMoveToInboxRemovesGroupAndClearsLinkGroupOnly() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        val other = f.store.create("Other", GroupColour.Blue)
+        f.addLink("a", id, isRead = true)
+        f.addLink("b", other)
+        val before = f.links().getValue("a")
+        f.store.delete(id, LinksOnDelete.MoveToInbox)
+        assertEquals(listOf(other), f.store.watchAll().first().map { it.id })
+        assertEquals(before.copy(groupId = null), f.links().getValue("a"))
+        assertEquals(other, f.links().getValue("b").groupId)
+    }
+
+    @Test
+    fun deleteWithDeleteRemovesGroupAndItsLinksOnly() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        val other = f.store.create("Other", GroupColour.Blue)
+        f.addLink("a", id)
+        f.addLink("b", other)
+        f.addLink("c", null)
+        f.store.delete(id, LinksOnDelete.Delete)
+        assertEquals(listOf(other), f.store.watchAll().first().map { it.id })
+        assertEquals(setOf("b", "c"), f.links().keys)
+    }
+
+    @Test
+    fun deleteReturnsTheSnapshot() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        f.addLink("a", id, isRead = true, savedAt = 7_000)
+        val deleted = f.store.delete(id, LinksOnDelete.MoveToInbox)!!
+        assertEquals(LinkGroup(id, "Books", GroupColour.Rose), deleted.group)
+        assertEquals(Instant.fromEpochMilliseconds(5_000), deleted.createdAt)
+        assertEquals(LinksOnDelete.MoveToInbox, deleted.linksOnDelete)
+        assertEquals(
+            listOf(SavedLink("a", "Title a", "example.com", "Chrome", id, "note", Instant.fromEpochMilliseconds(7_000), true)),
+            deleted.links,
+        )
+    }
+
+    @Test
+    fun deleteOfUnknownIdReturnsNullAndChangesNothing() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        f.addLink("a", id)
+        assertNull(f.store.delete("missing", LinksOnDelete.Delete))
+        assertEquals(listOf(id), f.store.watchAll().first().map { it.id })
+        assertEquals(setOf("a"), f.links().keys)
+    }
+
+    @Test
+    fun restoreAfterMoveToInboxBringsBackGroupAndLinks() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        f.addLink("a", id)
+        f.addLink("b", id)
+        val before = f.links()
+        val createdAt = f.database.groupQueries.selectById(id).executeAsOne().createdAtEpochMillis
+        val deleted = f.store.delete(id, LinksOnDelete.MoveToInbox)!!
+        f.store.restore(deleted)
+        val row = f.database.groupQueries.selectById(id).executeAsOne()
+        assertEquals(listOf("Books", "Rose", createdAt), listOf(row.name, row.colour, row.createdAtEpochMillis))
+        assertEquals(before, f.links())
+    }
+
+    @Test
+    fun restoreAfterDeleteBringsBackLinksWithEveryField() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        f.addLink("a", id, isRead = true, note = "keep me", savedAt = 9_000)
+        f.addLink("b", id, note = null)
+        val before = f.links()
+        val deleted = f.store.delete(id, LinksOnDelete.Delete)!!
+        assertEquals(emptyMap(), f.links())
+        f.store.restore(deleted)
+        assertEquals(before, f.links())
+        assertEquals(listOf(LinkGroup(id, "Books", GroupColour.Rose)), f.store.watchAll().first())
+        assertEquals(5_000L, f.database.groupQueries.selectById(id).executeAsOne().createdAtEpochMillis)
+    }
+
+    @Test
+    fun restoreAfterDeleteKeepsANewerCopyOfASavedAgainUrl() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        f.addLink("a", id)
+        f.addLink("b", id)
+        val deleted = f.store.delete(id, LinksOnDelete.Delete)!!
+        f.addLink("a", null, note = "newer", savedAt = 8_000)
+        f.store.restore(deleted)
+        assertEquals("newer", f.links().getValue("a").note)
+        assertNull(f.links().getValue("a").groupId)
+        assertEquals(id, f.links().getValue("b").groupId)
+    }
+
+    @Test
+    fun restoreAfterMoveToInboxLeavesLinksMovedElsewhere() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        val other = f.store.create("Other", GroupColour.Blue)
+        f.addLink("a", id)
+        f.addLink("b", id)
+        val deleted = f.store.delete(id, LinksOnDelete.MoveToInbox)!!
+        f.database.savedLinkQueries.setGroupByUrl(other, "a")
+        f.store.restore(deleted)
+        assertEquals(other, f.links().getValue("a").groupId)
+        assertEquals(id, f.links().getValue("b").groupId)
+    }
+
+    @Test
+    fun deleteAndRestoreReEmitOnGroupsAndLinks() = runTest {
+        for (mode in LinksOnDelete.entries) checkReEmits(mode)
+    }
+
+    private suspend fun TestScope.checkReEmits(mode: LinksOnDelete) {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        f.addLink("a", id)
+        val groupEmissions = mutableListOf<List<LinkGroup>>()
+        val linkEmissions = mutableListOf<Int>()
+        backgroundScope.launch { f.store.watchAll().collect { groupEmissions += it } }
+        backgroundScope.launch {
+            f.database.savedLinkQueries.selectAll().asFlow().mapToList(StandardTestDispatcher(testScheduler))
+                .collect { rows -> linkEmissions += rows.count { it.groupId == id } }
+        }
+        runCurrent()
+        val deleted = f.store.delete(id, mode)!!
+        runCurrent()
+        assertEquals(emptyList(), groupEmissions.last())
+        assertEquals(0, linkEmissions.last())
+        f.store.restore(deleted)
+        runCurrent()
+        assertEquals(listOf(id), groupEmissions.last().map { it.id })
+        assertEquals(1, linkEmissions.last())
     }
 }

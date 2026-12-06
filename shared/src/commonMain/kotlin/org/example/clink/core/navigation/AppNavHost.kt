@@ -16,6 +16,8 @@ import androidx.navigation.toRoute
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.rememberSheetViewModel
+import org.example.clink.feature.deletegroup.DeleteGroupSheet
+import org.example.clink.feature.deletegroup.DeleteGroupViewModel
 import org.example.clink.feature.group.GroupDetailIntent
 import org.example.clink.feature.group.GroupDetailRoute
 import org.example.clink.feature.group.GroupOptionsSheet
@@ -41,7 +43,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         composable<HomeRoute> { entry ->
             var newGroup by remember { mutableStateOf(false) }
             HomeScreen(
-                viewModel { HomeViewModel(container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) },
+                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeGroups, container.clock, container.linkActions) },
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
                 onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
                 onNewGroup = { newGroup = true },
@@ -65,13 +67,15 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             var sheet by remember { mutableStateOf<LinkSheet?>(null) }
             var groupOptions by remember { mutableStateOf(false) }
             var editGroup by remember { mutableStateOf<String?>(null) }
-            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) }
+            var deleteGroup by remember { mutableStateOf(false) }
+            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.deletedGroups, container.clock, container.linkActions) }
             GroupDetailScreen(
                 detail,
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
                 onOpenLinkOptions = { sheet = LinkSheet.Options(it) },
                 onOpenGroupOptions = { groupOptions = true },
                 onEditGroup = { groupOptions = false; editGroup = it },
+                onDeleteGroup = { groupOptions = false; deleteGroup = true },
                 showMessage = showMessage,
             )
             LinkSheetHost(
@@ -83,6 +87,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                 GroupOptionsSheet(
                     header,
                     onRename = { detail.onIntent(GroupDetailIntent.RenameTapped) },
+                    onDelete = { detail.onIntent(GroupDetailIntent.DeleteTapped) },
                     onDismiss = { groupOptions = false },
                 )
             }
@@ -94,6 +99,15 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                     },
                     onClose = { editGroup = null },
                     onOpenGroup = {},
+                )
+            }
+            if (deleteGroup) {
+                DeleteGroupSheet(
+                    rememberSheetViewModel(id) {
+                        DeleteGroupViewModel(id, container.savedLinkStore, container.observeGroups, container.groupStore, container.deletedGroups)
+                    },
+                    onClose = { deleteGroup = false },
+                    onDeleted = { deleteGroup = false },
                 )
             }
         }

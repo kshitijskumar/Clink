@@ -76,15 +76,15 @@ class SqlDelightSavedLinkStore(
             }
         }
     }
-
-    private fun SavedLinkEntity.toSavedLink() = SavedLink(
-        url = url,
-        title = title,
-        domain = domain,
-        senderApp = senderApp,
-        groupId = groupId,
-        note = note,
-        savedAt = Instant.fromEpochMilliseconds(savedAtEpochMillis),
-        isRead = isRead,
-    )
 }
+
+internal fun SavedLinkEntity.toSavedLink() = SavedLink(
+    url = url,
+    title = title,
+    domain = domain,
+    senderApp = senderApp,
+    groupId = groupId,
+    note = note,
+    savedAt = Instant.fromEpochMilliseconds(savedAtEpochMillis),
+    isRead = isRead,
+)

@@ -13,3 +13,9 @@ INSERT INTO GroupEntity(id, name, colour, createdAtEpochMillis) VALUES (?, ?, ?,
 
 update:
 UPDATE GroupEntity SET name = :name, colour = :colour WHERE id = :id;
+
+selectById:
+SELECT * FROM GroupEntity WHERE id = ?;
+
+deleteById:
+DELETE FROM GroupEntity WHERE id = ?;

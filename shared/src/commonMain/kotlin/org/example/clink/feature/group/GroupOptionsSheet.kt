@@ -29,9 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import clink.shared.generated.resources.Res
+import clink.shared.generated.resources.ic_delete
 import clink.shared.generated.resources.ic_edit
 import kotlinx.coroutines.launch
 import org.example.clink.core.ui.CardBorder
+import org.example.clink.core.ui.DeleteRed
 import org.example.clink.core.ui.HandleColor
 import org.example.clink.core.ui.Ink
 import org.example.clink.core.ui.LetterTile
@@ -41,6 +43,7 @@ import org.example.clink.core.ui.Scrim
 import org.example.clink.core.ui.Surface
 import org.example.clink.core.ui.interFamily
 import org.example.clink.core.ui.spaceGroteskFamily
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,6 +51,7 @@ import org.jetbrains.compose.resources.vectorResource
 internal fun GroupOptionsSheet(
     header: GroupHeader,
     onRename: () -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -93,29 +97,43 @@ internal fun GroupOptionsSheet(
                 }
             }
             val card = RoundedCornerShape(14.dp)
-            Column(Modifier.fillMaxWidth().clip(card).background(Surface).border(1.dp, CardBorder, card)) {
-                Row(
-                    Modifier.fillMaxWidth().height(50.dp)
-                        .clickable {
-                            scope.launch {
-                                try {
-                                    if (sheetState.isVisible) sheetState.hide()
-                                } finally {
-                                    onRename()
-                                }
-                            }
-                        }
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Image(vectorResource(Res.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(
-                        "Rename & change colour",
-                        style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Ink),
-                    )
+            fun hideThen(action: () -> Unit) {
+                scope.launch {
+                    try {
+                        if (sheetState.isVisible) sheetState.hide()
+                    } finally {
+                        action()
+                    }
                 }
             }
+            OptionCard(
+                card, Res.drawable.ic_edit, "Rename & change colour",
+                TextStyle(fontFamily = inter, fontSize = 15.sp, color = Ink),
+            ) { hideThen(onRename) }
+            OptionCard(
+                card, Res.drawable.ic_delete, "Delete group",
+                TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeleteRed),
+            ) { hideThen(onDelete) }
+        }
+    }
+}
+
+@Composable
+private fun OptionCard(
+    shape: RoundedCornerShape,
+    icon: DrawableResource,
+    label: String,
+    style: TextStyle,
+    onClick: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape)) {
+        Row(
+            Modifier.fillMaxWidth().height(50.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Image(vectorResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(label, style = style)
         }
     }
 }

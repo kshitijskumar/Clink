@@ -14,7 +14,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
+import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
@@ -100,6 +103,7 @@ class HomeViewModelTest {
     private val store = FakeSavedLinkStore()
     private val actions = FakeLinkActions()
     private val groupStore = FakeGroupStore()
+    private val deletedGroups = DeletedGroupHolder()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -120,7 +124,7 @@ class HomeViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
-        val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -135,7 +139,7 @@ class HomeViewModelTest {
     @Test
     fun loadingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
         advanceUntilIdle()
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -143,7 +147,7 @@ class HomeViewModelTest {
     @Test
     fun resumedBeforeFirstEmissionStaysLoading() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
         send(vm, HomeIntent.Resumed)
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -264,7 +268,7 @@ class HomeViewModelTest {
         )
         for ((ago, expected) in cases) {
             store.links.value = listOf(link("a", ago = ago))
-            val vm = HomeViewModel(store, observeGroupsOf(groupStore), clock, actions)
+            val vm = HomeViewModel(store, groupStore, deletedGroups, observeGroupsOf(groupStore), clock, actions)
             advanceUntilIdle()
             assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
         }
@@ -374,7 +378,7 @@ class HomeViewModelTest {
     @Test
     fun stateStaysLoadingUntilGroupsEmit() = runTest {
         val vm = HomeViewModel(
-            store,
+            store, groupStore, deletedGroups,
             ObserveGroups(object : GroupStore by groupStore {
                 override fun watchAll() = kotlinx.coroutines.flow.emptyFlow<List<LinkGroup>>()
             }),
@@ -502,5 +506,86 @@ class HomeViewModelTest {
         advanceUntilIdle()
         job.cancel()
         assertEquals(emptyList(), effects)
+    }
+
+    private fun deleted(mode: LinksOnDelete, count: Int, name: String = "Recipes") = DeletedGroup(
+        LinkGroup("recipes", name, GroupColour.Peach),
+        Instant.fromEpochMilliseconds(0),
+        mode,
+        List(count) { link("u$it") },
+    )
+
+    private fun TestScope.resumedWith(d: DeletedGroup?): HomeViewModel {
+        val vm = newViewModel(link("a", groupId = null))
+        d?.let(deletedGroups::offer)
+        send(vm, HomeIntent.Resumed)
+        return vm
+    }
+
+    @Test
+    fun resumedWithDeletedGroupShowsTextForEachCase() = runTest {
+        val cases = listOf(
+            deleted(LinksOnDelete.MoveToInbox, 41, "Dev reads") to "Dev reads deleted · 41 links moved to Inbox",
+            deleted(LinksOnDelete.MoveToInbox, 1) to "Recipes deleted · 1 link moved to Inbox",
+            deleted(LinksOnDelete.Delete, 3) to "Recipes deleted · 3 links deleted",
+            deleted(LinksOnDelete.Delete, 1) to "Recipes deleted · 1 link deleted",
+            deleted(LinksOnDelete.MoveToInbox, 0) to "Recipes deleted",
+            deleted(LinksOnDelete.Delete, 0) to "Recipes deleted",
+        )
+        for ((d, text) in cases) {
+            val vm = resumedWith(d)
+            assertEquals(text, vm.state.value.undoMessage)
+            assertNull(deletedGroups.pending.value)
+        }
+    }
+
+    @Test
+    fun undoTappedRestoresOnceAndClearsMessage() = runTest {
+        val d = deleted(LinksOnDelete.MoveToInbox, 2)
+        val vm = resumedWith(d)
+        send(vm, HomeIntent.UndoTapped)
+        assertEquals(listOf(d), groupStore.restoreCalls)
+        assertNull(vm.state.value.undoMessage)
+        send(vm, HomeIntent.UndoTapped)
+        assertEquals(1, groupStore.restoreCalls.size)
+    }
+
+    @Test
+    fun undoDismissedClearsMessageWithoutRestore() = runTest {
+        val vm = resumedWith(deleted(LinksOnDelete.Delete, 2))
+        send(vm, HomeIntent.UndoDismissed)
+        assertNull(vm.state.value.undoMessage)
+        send(vm, HomeIntent.UndoTapped)
+        assertEquals(emptyList(), groupStore.restoreCalls)
+    }
+
+    @Test
+    fun pausedEndsUndo() = runTest {
+        val vm = resumedWith(deleted(LinksOnDelete.MoveToInbox, 2))
+        send(vm, HomeIntent.Paused)
+        assertNull(vm.state.value.undoMessage)
+        send(vm, HomeIntent.Resumed)
+        assertNull(vm.state.value.undoMessage)
+        send(vm, HomeIntent.UndoTapped)
+        assertEquals(emptyList(), groupStore.restoreCalls)
+    }
+
+    @Test
+    fun emissionsKeepUndoMessage() = runTest {
+        val vm = resumedWith(deleted(LinksOnDelete.MoveToInbox, 2))
+        val message = vm.state.value.undoMessage
+        store.links.value = store.links.value + link("b")
+        groupStore.groups.value += LinkGroup("new", "New", GroupColour.Blue)
+        advanceUntilIdle()
+        assertEquals(message, vm.state.value.undoMessage)
+    }
+
+    @Test
+    fun restoreFailureClearsMessageAndDoesNotCrash() = runTest {
+        val vm = resumedWith(deleted(LinksOnDelete.MoveToInbox, 2))
+        groupStore.failWrites = true
+        send(vm, HomeIntent.UndoTapped)
+        assertNull(vm.state.value.undoMessage)
+        assertEquals(1, groupStore.restoreCalls.size)
     }
 }
