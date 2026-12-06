@@ -220,6 +220,7 @@ class GroupSheetViewModelTest {
         vm.onIntent(GroupSheetIntent.Dismiss)
         advanceUntilIdle()
         assertTrue(GroupSheetEffect.Close in effectsOf(vm))
+        assertEquals(1, groupStore.createCalls.size)
     }
 
     @Test
