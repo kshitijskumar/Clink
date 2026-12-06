@@ -89,7 +89,11 @@ class DeleteGroupViewModel(
                 loaded = true,
                 title = "Delete “${current.name}”?",
                 question = if (count > 0) "It has ${linksText(count)}. What should happen to them?" else null,
-                deleteLinksHint = if (count > 0) if (count == 1) "Removes the group and 1 link." else "Removes the group and all $count links." else null,
+                deleteLinksHint = when (count) {
+                    0 -> null
+                    1 -> "Removes the group and 1 link."
+                    else -> "Removes the group and all $count links."
+                },
                 choice = picked,
                 confirmLabel = when {
                     count == 0 -> "Delete"
