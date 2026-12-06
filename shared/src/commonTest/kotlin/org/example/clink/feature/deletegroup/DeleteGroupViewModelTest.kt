@@ -1,6 +1,8 @@
 package org.example.clink.feature.deletegroup
 
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -168,6 +170,18 @@ class DeleteGroupViewModelTest {
             inner.groups.value = inner.groups.value.filterNot { it.id == id }
             return DeletedGroup(group, Instant.fromEpochMilliseconds(0), linksOnDelete, emptyList())
         }
+    }
+
+    @Test
+    fun clearedViewModelStillSetsTheHolderWhenTheDeleteCompletes() = runTest {
+        val gated = GatedStore(groupStore)
+        val vm = newViewModel(store = gated)
+        vm.onIntent(DeleteGroupIntent.Confirm)
+        advanceUntilIdle()
+        vm.viewModelScope.cancel()
+        gated.gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("recipes", holder.pending.value?.group?.id)
     }
 
     @Test

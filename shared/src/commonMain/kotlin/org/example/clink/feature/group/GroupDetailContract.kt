@@ -42,4 +42,5 @@ sealed interface GroupDetailEffect {
     data object OpenGroupOptions : GroupDetailEffect
     data class OpenEditGroup(val groupId: String) : GroupDetailEffect
     data object OpenDeleteGroup : GroupDetailEffect
+    data object Close : GroupDetailEffect
 }

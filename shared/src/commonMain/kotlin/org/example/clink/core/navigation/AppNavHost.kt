@@ -4,10 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -70,8 +68,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             var groupOptions by remember { mutableStateOf(false) }
             var editGroup by remember { mutableStateOf<String?>(null) }
             var deleteGroup by remember { mutableStateOf(false) }
-            var deleted by rememberSaveable { mutableStateOf(false) }
-            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.clock, container.linkActions) }
+            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeGroups, container.deletedGroups, container.clock, container.linkActions) }
             GroupDetailScreen(
                 detail,
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
@@ -110,14 +107,8 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                         DeleteGroupViewModel(id, container.savedLinkStore, container.observeGroups, container.groupStore, container.deletedGroups)
                     },
                     onClose = { deleteGroup = false },
-                    onDeleted = { deleteGroup = false; deleted = true },
+                    onDeleted = { deleteGroup = false },
                 )
-            }
-            if (deleted) {
-                LifecycleResumeEffect(Unit) {
-                    if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
-                    onPauseOrDispose {}
-                }
             }
         }
         composable<InboxRoute> { entry ->

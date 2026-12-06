@@ -75,6 +75,7 @@ fun GroupDetailScreen(
             GroupDetailEffect.OpenGroupOptions -> onOpenGroupOptions()
             is GroupDetailEffect.OpenEditGroup -> onEditGroup(it.groupId)
             GroupDetailEffect.OpenDeleteGroup -> onDeleteGroup()
+            GroupDetailEffect.Close -> onBack()
         }
     }
 

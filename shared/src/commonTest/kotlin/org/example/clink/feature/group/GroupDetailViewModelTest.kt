@@ -13,7 +13,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
+import org.example.clink.data.links.DeletedGroup
+import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.LinkGroup
+import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
@@ -99,6 +103,20 @@ class GroupDetailViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
+    private val deletedGroups = DeletedGroupHolder()
+
+    private fun deletedOf(id: String) = DeletedGroup(
+        LinkGroup(id, id, GroupColour.Blue), Instant.fromEpochMilliseconds(0), LinksOnDelete.MoveToInbox, emptyList(),
+    )
+
+    private fun TestScope.effectsOf(vm: GroupDetailViewModel): List<GroupDetailEffect> {
+        val effects = mutableListOf<GroupDetailEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
+        advanceUntilIdle()
+        job.cancel()
+        return effects
+    }
+
     private fun link(
         url: String,
         groupId: String? = "recipes",
@@ -112,7 +130,7 @@ class GroupDetailViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
         store.links.value = links.toList()
-        val vm = GroupDetailViewModel(groupId, store, observeGroupsOf(groupStore), clock, actions)
+        val vm = GroupDetailViewModel(groupId, store, observeGroupsOf(groupStore), deletedGroups, clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -155,7 +173,7 @@ class GroupDetailViewModelTest {
     fun headerIsNullBeforeFirstEmission() = runTest {
         val vm = GroupDetailViewModel("recipes", object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = kotlinx.coroutines.flow.emptyFlow()
-        }, observeGroupsOf(), clock, actions)
+        }, observeGroupsOf(), deletedGroups, clock, actions)
         advanceUntilIdle()
         assertNull(vm.state.value.header)
     }
@@ -206,6 +224,37 @@ class GroupDetailViewModelTest {
         advanceUntilIdle()
         job.cancel()
         assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenDeleteGroup), effects)
+    }
+
+    @Test
+    fun holderNamingThisGroupWhileResumedSendsCloseOnce() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        deletedGroups.offer(deletedOf("recipes"))
+        advanceUntilIdle()
+        send(vm, GroupDetailIntent.Resumed)
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.Close), effectsOf(vm))
+    }
+
+    @Test
+    fun holderNamingThisGroupWhilePausedWaitsForResume() = runTest {
+        val vm = newViewModel(link("a"))
+        deletedGroups.offer(deletedOf("recipes"))
+        advanceUntilIdle()
+        assertEquals(emptyList(), effectsOf(vm))
+        send(vm, GroupDetailIntent.Resumed)
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.Close), effectsOf(vm))
+    }
+
+    @Test
+    fun holderNamingAnotherGroupOrNullSendsNoClose() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, GroupDetailIntent.Resumed)
+        deletedGroups.offer(deletedOf("games"))
+        advanceUntilIdle()
+        deletedGroups.take()
+        advanceUntilIdle()
+        assertEquals(emptyList(), effectsOf(vm))
     }
 
     @Test
