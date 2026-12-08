@@ -23,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,11 +101,11 @@ internal fun GroupOptionsSheet(
                 }
             }
             OptionCard(
-                card, Res.drawable.ic_edit, "Rename & change colour", colors.ink,
+                card, Res.drawable.ic_edit, "Rename & change colour",
                 TextStyle(fontFamily = inter, fontSize = 15.sp, color = colors.ink),
             ) { hideThen(onRename) }
             OptionCard(
-                card, Res.drawable.ic_delete, "Delete group", colors.deleteRed,
+                card, Res.drawable.ic_delete, "Delete group",
                 TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.deleteRed),
             ) { hideThen(onDelete) }
         }
@@ -118,7 +117,6 @@ private fun OptionCard(
     shape: RoundedCornerShape,
     icon: DrawableResource,
     label: String,
-    iconTint: Color,
     style: TextStyle,
     onClick: () -> Unit,
 ) {
@@ -129,7 +127,7 @@ private fun OptionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(vectorResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+            Icon(vectorResource(icon), contentDescription = null, tint = style.color, modifier = Modifier.size(20.dp))
             Text(label, style = style)
         }
     }
