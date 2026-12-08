@@ -176,39 +176,21 @@ internal fun ClinkTheme(
         Font(Res.font.space_grotesk_bold, FontWeight.Bold),
     )
     val fonts = remember(inter, grotesk) { ClinkFonts(inter = inter, grotesk = grotesk) }
-    val colorScheme = if (darkTheme) {
-        darkColorScheme(
-            primary = colors.accent,
-            onPrimary = colors.onFilled,
-            background = colors.screenBg,
-            onBackground = colors.ink,
-            surface = colors.surface,
-            onSurface = colors.ink,
-            surfaceVariant = colors.sheetBg,
-            onSurfaceVariant = colors.muted,
-            outline = colors.controlBorder,
-            outlineVariant = colors.cardBorder,
-            error = colors.errorText,
-            onError = colors.onFilled,
-            scrim = colors.scrim,
-        )
-    } else {
-        lightColorScheme(
-            primary = colors.accent,
-            onPrimary = colors.onFilled,
-            background = colors.screenBg,
-            onBackground = colors.ink,
-            surface = colors.surface,
-            onSurface = colors.ink,
-            surfaceVariant = colors.sheetBg,
-            onSurfaceVariant = colors.muted,
-            outline = colors.controlBorder,
-            outlineVariant = colors.cardBorder,
-            error = colors.errorText,
-            onError = colors.onFilled,
-            scrim = colors.scrim,
-        )
-    }
+    val colorScheme = (if (darkTheme) darkColorScheme() else lightColorScheme()).copy(
+        primary = colors.accent,
+        onPrimary = colors.onFilled,
+        background = colors.screenBg,
+        onBackground = colors.ink,
+        surface = colors.surface,
+        onSurface = colors.ink,
+        surfaceVariant = colors.sheetBg,
+        onSurfaceVariant = colors.muted,
+        outline = colors.controlBorder,
+        outlineVariant = colors.cardBorder,
+        error = colors.errorText,
+        onError = colors.onFilled,
+        scrim = colors.scrim,
+    )
 
     CompositionLocalProvider(
         LocalClinkColors provides colors,
