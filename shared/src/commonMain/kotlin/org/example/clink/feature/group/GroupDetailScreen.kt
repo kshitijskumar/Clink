@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -43,15 +42,9 @@ import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_back
 import clink.shared.generated.resources.ic_more_vertical
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.ControlBorder
-import org.example.clink.core.ui.Ink
+import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
 import org.example.clink.core.ui.LinkCard
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.vectorResource
 
 @Composable
@@ -65,8 +58,10 @@ fun GroupDetailScreen(
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val inter = interFamily()
-    val grotesk = spaceGroteskFamily()
+    val colors = ClinkTheme.colors
+    val fonts = ClinkTheme.fonts
+    val inter = fonts.inter
+    val grotesk = fonts.grotesk
 
     CollectEffects(viewModel.effects) {
         when (it) {
@@ -87,36 +82,37 @@ fun GroupDetailScreen(
     val onIntent = viewModel::onIntent
     val header = state.header
     Column(
-        Modifier.fillMaxSize().background(ScreenBg).windowInsetsPadding(WindowInsets.safeDrawing)
+        Modifier.fillMaxSize().background(colors.screenBg).windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp),
     ) {
         Box(
             Modifier.offset(x = (-12).dp).size(44.dp).clip(CircleShape).clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = Color.Unspecified)
+            Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = colors.ink)
         }
         if (header == null) return@Column
+        val swatch = colors.groupSwatch(header.colour)
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LetterTile(header.letter, 48, 12, 20, header.tint, Ink, grotesk)
+            LetterTile(header.letter, 48, 12, 20, swatch.background, swatch.letter, grotesk)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
-                        fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink,
+                        fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = colors.ink,
                     ),
                 )
-                Text(header.summary, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted))
+                Text(header.summary, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted))
             }
             Box(
                 Modifier.size(44.dp).clip(CircleShape).clickable { onIntent(GroupDetailIntent.MoreTapped) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(vectorResource(Res.drawable.ic_more_vertical), contentDescription = "Group options", tint = Color.Unspecified)
+                Icon(vectorResource(Res.drawable.ic_more_vertical), contentDescription = "Group options", tint = colors.muted)
             }
         }
         if (header.linkCount > 0) {
@@ -155,11 +151,12 @@ fun GroupDetailScreen(
 
 @Composable
 private fun FilterChip(label: String, selected: Boolean, inter: FontFamily, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.defaultMinSize(minHeight = 36.dp).clip(shape)
-            .background(if (selected) Ink else Surface)
-            .then(if (selected) Modifier else Modifier.border(1.dp, ControlBorder, shape))
+            .background(if (selected) colors.ink else colors.surface)
+            .then(if (selected) Modifier else Modifier.border(1.dp, colors.controlBorder, shape))
             .clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -167,7 +164,7 @@ private fun FilterChip(label: String, selected: Boolean, inter: FontFamily, onCl
             label,
             style = TextStyle(
                 fontFamily = inter, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, fontSize = 13.sp,
-                color = if (selected) Color.White else Ink,
+                color = if (selected) colors.onInk else colors.ink,
             ),
         )
     }
@@ -175,6 +172,7 @@ private fun FilterChip(label: String, selected: Boolean, inter: FontFamily, onCl
 
 @Composable
 private fun ColumnScope.EmptyMessage(title: String, body: String, inter: FontFamily) {
+    val colors = ClinkTheme.colors
     Column(
         Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -182,11 +180,11 @@ private fun ColumnScope.EmptyMessage(title: String, body: String, inter: FontFam
     ) {
         Text(
             title, textAlign = TextAlign.Center,
-            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Ink),
+            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = colors.ink),
         )
         Text(
             body, textAlign = TextAlign.Center,
-            style = TextStyle(fontFamily = inter, fontSize = 14.sp, lineHeight = 21.sp, color = Muted),
+            style = TextStyle(fontFamily = inter, fontSize = 14.sp, lineHeight = 21.sp, color = colors.muted),
         )
     }
 }

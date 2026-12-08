@@ -1,6 +1,5 @@
 package org.example.clink.feature.home
 
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -242,9 +241,9 @@ class HomeViewModelTest {
         assertEquals('R', byId.getValue("recipes").letter)
         assertEquals('D', byId.getValue("dev-reads").letter)
         assertEquals('G', byId.getValue("games").letter)
-        assertEquals(Color(0xFFF6E3CF), byId.getValue("recipes").tint)
-        assertEquals(Color(0xFFDDE3FA), byId.getValue("dev-reads").tint)
-        assertEquals(Color(0xFFD5EEE7), byId.getValue("games").tint)
+        assertEquals(GroupColour.Peach, byId.getValue("recipes").colour)
+        assertEquals(GroupColour.Blue, byId.getValue("dev-reads").colour)
+        assertEquals(GroupColour.Mint, byId.getValue("games").colour)
     }
 
     @Test
@@ -397,7 +396,7 @@ class HomeViewModelTest {
         val card = vm.state.value.groups.first { it.id == "recipes" }
         assertEquals("Zeta", card.name)
         assertEquals('Z', card.letter)
-        assertEquals(Color(0xFFF7DDE0), card.tint)
+        assertEquals(GroupColour.Rose, card.colour)
     }
 
     @Test

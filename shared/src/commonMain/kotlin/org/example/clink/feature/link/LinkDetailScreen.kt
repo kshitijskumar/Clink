@@ -49,19 +49,7 @@ import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_back
 import clink.shared.generated.resources.ic_chevron_right
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.Accent
-import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.ControlBorder
-import org.example.clink.core.ui.DeleteRed
-import org.example.clink.core.ui.Ink
-import org.example.clink.core.ui.LinkTileBg
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.RowDivider
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.TileText
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
+import org.example.clink.core.ui.ClinkTheme
 import org.jetbrains.compose.resources.vectorResource
 
 
@@ -74,8 +62,10 @@ fun LinkDetailScreen(
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val inter = interFamily()
-    val grotesk = spaceGroteskFamily()
+    val colors = ClinkTheme.colors
+    val fonts = ClinkTheme.fonts
+    val inter = fonts.inter
+    val grotesk = fonts.grotesk
 
     CollectEffects(viewModel.effects) {
         when (it) {
@@ -101,7 +91,7 @@ fun LinkDetailScreen(
 
     val onIntent = viewModel::onIntent
     Column(
-        Modifier.fillMaxSize().background(ScreenBg).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+        Modifier.fillMaxSize().background(colors.screenBg).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -111,38 +101,38 @@ fun LinkDetailScreen(
                     .clickable { onIntent(LinkDetailIntent.BackTapped) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = Color.Unspecified)
+                Icon(vectorResource(Res.drawable.ic_back), contentDescription = "Back", tint = colors.ink)
             }
-            Text("Link", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ink))
+            Text("Link", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink))
         }
         if (state.loaded) {
             Box(
-                Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp)).background(LinkTileBg),
+                Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp)).background(colors.linkTileBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     state.letter.toString(),
-                    style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 40.sp, color = TileText),
+                    style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 40.sp, color = colors.tileText),
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     state.title,
                     style = TextStyle(
-                        fontFamily = inter, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, color = Ink,
+                        fontFamily = inter, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 25.sp, color = colors.ink,
                     ),
                 )
-                Text(state.url, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted))
+                Text(state.url, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted))
             }
             Box(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(Accent)
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(colors.accent)
                     .clickable { onIntent(LinkDetailIntent.OpenTapped) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Open", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White))
+                Text("Open", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.onFilled))
             }
             val cardShape = RoundedCornerShape(14.dp)
-            Column(Modifier.fillMaxWidth().clip(cardShape).background(Surface).border(1.dp, CardBorder, cardShape)) {
+            Column(Modifier.fillMaxWidth().clip(cardShape).background(colors.surface).border(1.dp, colors.cardBorder, cardShape)) {
                 InfoRow(
                     "Group", state.groupName, 48, true, inter, bold = true,
                     onClick = { onIntent(LinkDetailIntent.GroupTapped) },
@@ -151,23 +141,23 @@ fun LinkDetailScreen(
                 InfoRow("Saved", state.savedText, 44, false, inter)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Note", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink))
+                Text("Note", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.ink))
                 val noteShape = RoundedCornerShape(10.dp)
                 BasicTextField(
                     value = state.note,
                     onValueChange = { onIntent(LinkDetailIntent.NoteChanged(it)) },
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 66.dp).focusRequester(noteFocus).clip(noteShape)
-                        .background(Surface).border(1.dp, ControlBorder, noteShape)
+                        .background(colors.surface).border(1.dp, colors.controlBorder, noteShape)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     minLines = 2,
-                    textStyle = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Ink),
-                    cursorBrush = SolidColor(Ink),
+                    textStyle = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.ink),
+                    cursorBrush = SolidColor(colors.ink),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.offset(x = (-10).dp)) {
                 TextAction("Copy link", inter) { onIntent(LinkDetailIntent.CopyTapped) }
                 TextAction("Share", inter) { onIntent(LinkDetailIntent.ShareTapped) }
-                TextAction("Delete link", inter, DeleteRed) { onIntent(LinkDetailIntent.DeleteTapped) }
+                TextAction("Delete link", inter, colors.deleteRed) { onIntent(LinkDetailIntent.DeleteTapped) }
             }
         }
     }
@@ -178,31 +168,32 @@ private fun InfoRow(
     label: String, value: String, height: Int, divider: Boolean, inter: FontFamily, bold: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
+    val colors = ClinkTheme.colors
     Row(
         Modifier.fillMaxWidth().height(height.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Muted))
+        Text(label, style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.muted))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 value,
                 style = TextStyle(
-                    fontFamily = inter, fontSize = 14.sp, color = Ink,
+                    fontFamily = inter, fontSize = 14.sp, color = colors.ink,
                     fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
                 ),
             )
             if (onClick != null) {
-                Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp))
+                Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
             }
         }
     }
-    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
+    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rowDivider))
 }
 
 @Composable
-private fun TextAction(label: String, inter: FontFamily, color: Color = Ink, onClick: () -> Unit) {
+private fun TextAction(label: String, inter: FontFamily, color: Color = ClinkTheme.colors.ink, onClick: () -> Unit) {
     Box(
         Modifier.height(44.dp).clickable(onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,

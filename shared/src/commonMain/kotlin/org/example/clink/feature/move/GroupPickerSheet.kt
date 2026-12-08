@@ -1,6 +1,5 @@
 package org.example.clink.feature.move
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -38,20 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_check
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.Accent
-import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.HandleColor
-import org.example.clink.core.ui.Ink
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.RowDivider
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Scrim
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
+import org.example.clink.core.ui.ClinkTheme
 import org.jetbrains.compose.resources.vectorResource
-
-private val RadioBorder = Color(0xFFC9C6BE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,22 +65,24 @@ fun GroupPickerSheet(
         }
     }
 
+    val colors = ClinkTheme.colors
     ModalBottomSheet(
         onDismissRequest = { viewModel.onIntent(GroupPickerIntent.Dismiss) },
         sheetState = sheetState,
-        containerColor = ScreenBg,
-        scrimColor = Scrim,
+        containerColor = colors.sheetBg,
+        scrimColor = colors.scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         dragHandle = {
             Box(
                 Modifier.padding(top = 12.dp).size(width = 40.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(HandleColor),
+                    .clip(RoundedCornerShape(3.dp)).background(colors.handleColor),
             )
         },
     ) {
         if (!state.loaded) return@ModalBottomSheet
-        val inter = interFamily()
-        val grotesk = spaceGroteskFamily()
+        val fonts = ClinkTheme.fonts
+        val inter = fonts.inter
+        val grotesk = fonts.grotesk
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
@@ -102,17 +91,17 @@ fun GroupPickerSheet(
             Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "Move to group",
-                    style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink),
+                    style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = colors.ink),
                 )
                 Text(
                     state.title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted),
+                    style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted),
                 )
             }
             val card = RoundedCornerShape(14.dp)
-            Column(Modifier.fillMaxWidth().clip(card).background(Surface).border(1.dp, CardBorder, card)) {
+            Column(Modifier.fillMaxWidth().clip(card).background(colors.surface).border(1.dp, colors.cardBorder, card)) {
                 state.rows.forEachIndexed { i, row ->
                     PickerRowItem(row, i < state.rows.lastIndex, inter, grotesk) {
                         viewModel.onIntent(GroupPickerIntent.Pick(row.groupId))
@@ -121,7 +110,7 @@ fun GroupPickerSheet(
             }
             // TODO(flow 4): New group row
             Box(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(Accent)
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(colors.accent)
                     .clickable { viewModel.onIntent(GroupPickerIntent.Confirm) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -130,7 +119,7 @@ fun GroupPickerSheet(
                     maxLines = 1,
                     style = TextStyle(
                         fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                        textAlign = TextAlign.Center, color = Color.White,
+                        textAlign = TextAlign.Center, color = colors.onFilled,
                     ),
                 )
             }
@@ -140,31 +129,35 @@ fun GroupPickerSheet(
 
 @Composable
 private fun PickerRowItem(row: PickerRow, divider: Boolean, inter: FontFamily, grotesk: FontFamily, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
+    val swatch = row.colour?.let(colors::groupSwatch)
+    val tileBg = swatch?.background ?: colors.tileBg
+    val tileLetter = swatch?.letter ?: colors.ink
     Row(
         Modifier.fillMaxWidth().height(54.dp).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(row.tint),
+            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(tileBg),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 row.letter.toString(),
-                style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink),
+                style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = tileLetter),
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(row.name, style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Ink))
-            Text(row.subtitle, style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted))
+            Text(row.name, style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = colors.ink))
+            Text(row.subtitle, style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted))
         }
         if (row.selected) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
-                Image(vectorResource(Res.drawable.ic_check), contentDescription = "Selected", modifier = Modifier.size(14.dp))
+            Box(Modifier.size(22.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+                Icon(vectorResource(Res.drawable.ic_check), contentDescription = "Selected", tint = colors.onFilled, modifier = Modifier.size(14.dp))
             }
         } else {
-            Box(Modifier.size(22.dp).border(2.dp, RadioBorder, CircleShape))
+            Box(Modifier.size(22.dp).border(2.dp, colors.handleColor, CircleShape))
         }
     }
-    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
+    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rowDivider))
 }

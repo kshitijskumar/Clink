@@ -1,6 +1,6 @@
 package org.example.clink.feature.home
 
-import androidx.compose.ui.graphics.Color
+import org.example.clink.data.links.GroupColour
 
 enum class HomeLibrary { Loading, Empty, Links }
 
@@ -25,7 +25,7 @@ data class GroupCard(
     val id: String,
     val name: String,
     val letter: Char,
-    val tint: Color,
+    val colour: GroupColour,
     val count: Int,
     val addedText: String,
     val sources: List<String>,
