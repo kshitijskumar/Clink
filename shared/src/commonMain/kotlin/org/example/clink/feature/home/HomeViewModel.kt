@@ -11,7 +11,6 @@ import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
-import org.example.clink.core.ui.tint
 import org.example.clink.core.ui.linksText
 import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.DeletedGroupHolder
@@ -129,7 +128,7 @@ class HomeViewModel(
             inboxCount = inbox.takeIf { it > 0 },
             groups = ordered.map { (g, ls) ->
                 GroupCard(
-                    g.id, g.name, groupMark(g.name), g.colour.tint, ls.size,
+                    g.id, g.name, groupMark(g.name), g.colour, ls.size,
                     ls.firstOrNull()?.let { "Added " + relativeTime(it.savedAt, now) } ?: "No links yet",
                     ls.mapNotNull { it.senderApp }.distinct(),
                 )

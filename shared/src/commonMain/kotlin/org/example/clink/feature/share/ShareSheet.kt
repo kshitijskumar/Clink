@@ -1,7 +1,6 @@
 package org.example.clink.feature.share
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -49,19 +49,7 @@ import clink.shared.generated.resources.ic_check
 import clink.shared.generated.resources.ic_close
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.Accent
-import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.ControlBorder
-import org.example.clink.core.ui.HandleColor
-import org.example.clink.core.ui.ErrorText
-import org.example.clink.core.ui.Ink
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Scrim
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.TileBg
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
+import org.example.clink.core.ui.ClinkTheme
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,7 +79,9 @@ fun ShareSheet(
         }
     }
 
-    ShareSheetContent(state, sheetState, viewModel::onIntent)
+    ClinkTheme {
+        ShareSheetContent(state, sheetState, viewModel::onIntent)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,21 +91,24 @@ fun ShareSheetContent(
     sheetState: SheetState,
     onIntent: (ShareSheetIntent) -> Unit,
 ) {
+    val colors = ClinkTheme.colors
     ModalBottomSheet(
         onDismissRequest = { onIntent(ShareSheetIntent.Dismiss) },
         sheetState = sheetState,
-        containerColor = ScreenBg,
-        scrimColor = Scrim,
+        containerColor = colors.sheetBg,
+        contentColor = colors.ink,
+        scrimColor = colors.scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         dragHandle = {
             Box(
                 Modifier.padding(top = 12.dp).size(width = 40.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(HandleColor),
+                    .clip(RoundedCornerShape(3.dp)).background(colors.handleColor),
             )
         },
     ) {
-        val inter = interFamily()
-        val grotesk = spaceGroteskFamily()
+        val fonts = ClinkTheme.fonts
+        val inter = fonts.inter
+        val grotesk = fonts.grotesk
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
@@ -127,7 +120,7 @@ fun ShareSheetContent(
                 state.alreadySavedIn?.let {
                     Text(
                         "Already saved in $it",
-                        style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted),
+                        style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted),
                     )
                 }
             }
@@ -138,7 +131,7 @@ fun ShareSheetContent(
             if (state.saveError) {
                 Text(
                     "Couldn't save. Try again.",
-                    style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = ErrorText),
+                    style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.errorText),
                 )
             }
             Buttons(state, inter, onIntent)
@@ -148,26 +141,28 @@ fun ShareSheetContent(
 
 @Composable
 private fun Header(grotesk: FontFamily, onClose: () -> Unit) {
+    val colors = ClinkTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Save to Clink",
             modifier = Modifier.weight(1f),
-            style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink),
+            style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = colors.ink),
         )
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
-            Image(vectorResource(Res.drawable.ic_close), contentDescription = "Close", modifier = Modifier.size(20.dp))
+            Icon(vectorResource(Res.drawable.ic_close), contentDescription = "Close", tint = colors.muted, modifier = Modifier.size(20.dp))
         }
     }
 }
 
 @Composable
 private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFamily) {
+    val colors = ClinkTheme.colors
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape).padding(12.dp),
+        Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -175,17 +170,17 @@ private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFam
         if (link == null) {
             Text(
                 "No link found",
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Muted),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = colors.muted),
             )
             return@Row
         }
         Box(
-            Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(TileBg),
+            Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(colors.tileBg),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 link.letter.toString(),
-                style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Muted),
+                style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = colors.muted),
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -193,20 +188,20 @@ private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFam
                 link.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ink),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink),
             )
             Text(
                 link.domain,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
             )
             state.senderAppName?.let {
                 Text(
                     "Shared from $it",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                    style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
                 )
             }
         }
@@ -216,10 +211,11 @@ private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFam
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (String) -> Unit) {
+    val colors = ClinkTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "Group",
-            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink),
+            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.ink),
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -230,21 +226,21 @@ private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (St
                 val shape = RoundedCornerShape(20.dp)
                 Row(
                     Modifier.height(40.dp).clip(shape)
-                        .background(if (selected) Accent else Surface)
-                        .then(if (selected) Modifier else Modifier.border(BorderStroke(1.dp, ControlBorder), shape))
+                        .background(if (selected) colors.accent else colors.surface)
+                        .then(if (selected) Modifier else Modifier.border(BorderStroke(1.dp, colors.controlBorder), shape))
                         .clickable { if (!selected) onSelect(group.id) }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (selected) Image(vectorResource(Res.drawable.ic_check), contentDescription = null, modifier = Modifier.size(16.dp))
+                    if (selected) Icon(vectorResource(Res.drawable.ic_check), contentDescription = null, tint = colors.onFilled, modifier = Modifier.size(16.dp))
                     Text(
                         group.name,
                         style = TextStyle(
                             fontFamily = inter,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = 14.sp,
-                            color = if (selected) Surface else Ink,
+                            color = if (selected) colors.onFilled else colors.ink,
                         ),
                     )
                 }
@@ -255,30 +251,31 @@ private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (St
 
 @Composable
 private fun NoteField(note: String, inter: FontFamily, onChange: (String) -> Unit) {
+    val colors = ClinkTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             buildAnnotatedString {
                 append("Note")
-                withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Muted)) { append(" (optional)") }
+                withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = colors.muted)) { append(" (optional)") }
             },
-            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink),
+            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.ink),
         )
         val shape = RoundedCornerShape(10.dp)
         BasicTextField(
             value = note,
             onValueChange = onChange,
             singleLine = true,
-            textStyle = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Ink),
-            cursorBrush = SolidColor(Accent),
-            modifier = Modifier.fillMaxWidth().height(44.dp).clip(shape).background(Surface)
-                .border(1.dp, ControlBorder, shape),
+            textStyle = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.ink),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier.fillMaxWidth().height(44.dp).clip(shape).background(colors.surface)
+                .border(1.dp, colors.controlBorder, shape),
             decorationBox = { inner ->
                 Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                     if (note.isEmpty()) {
                         Text(
                             "Why you saved it — e.g. try this Sunday",
                             maxLines = 1,
-                            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Muted),
+                            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.muted),
                         )
                     }
                     inner()
@@ -290,6 +287,7 @@ private fun NoteField(note: String, inter: FontFamily, onChange: (String) -> Uni
 
 @Composable
 private fun Buttons(state: ShareSheetState, inter: FontFamily, onIntent: (ShareSheetIntent) -> Unit) {
+    val colors = ClinkTheme.colors
     val shape = RoundedCornerShape(14.dp)
     val label = TextStyle(
         fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, textAlign = TextAlign.Center,
@@ -297,15 +295,15 @@ private fun Buttons(state: ShareSheetState, inter: FontFamily, onIntent: (ShareS
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
             Modifier.weight(1f).height(52.dp).alpha(if (state.canSaveToInbox) 1f else 0.4f)
-                .clip(shape).background(Surface).border(1.dp, ControlBorder, shape)
+                .clip(shape).background(colors.surface).border(1.dp, colors.controlBorder, shape)
                 .clickable(enabled = state.canSaveToInbox) { onIntent(ShareSheetIntent.SaveToInbox) },
             contentAlignment = Alignment.Center,
-        ) { Text("Inbox", style = label.copy(color = Ink)) }
+        ) { Text("Inbox", style = label.copy(color = colors.ink)) }
         Box(
             Modifier.weight(2f).height(52.dp).alpha(if (state.canSaveToGroup) 1f else 0.4f)
-                .clip(shape).background(Accent)
+                .clip(shape).background(colors.accent)
                 .clickable(enabled = state.canSaveToGroup) { onIntent(ShareSheetIntent.SaveToGroup) },
             contentAlignment = Alignment.Center,
-        ) { Text(state.primaryButtonLabel, maxLines = 1, style = label.copy(color = Surface)) }
+        ) { Text(state.primaryButtonLabel, maxLines = 1, style = label.copy(color = colors.onFilled)) }
     }
 }

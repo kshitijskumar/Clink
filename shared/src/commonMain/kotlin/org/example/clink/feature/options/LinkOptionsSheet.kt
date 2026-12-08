@@ -1,6 +1,5 @@
 package org.example.clink.feature.options
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -40,19 +40,7 @@ import clink.shared.generated.resources.ic_open
 import clink.shared.generated.resources.ic_share
 import clink.shared.generated.resources.ic_unread
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.DeleteRed
-import org.example.clink.core.ui.HandleColor
-import org.example.clink.core.ui.Ink
-import org.example.clink.core.ui.LinkTileBg
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.RowDivider
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Scrim
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.TileText
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
+import org.example.clink.core.ui.ClinkTheme
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -88,22 +76,25 @@ fun LinkOptionsSheet(
         }
     }
 
+    val colors = ClinkTheme.colors
     ModalBottomSheet(
         onDismissRequest = { viewModel.onIntent(LinkOptionsIntent.Dismiss) },
         sheetState = sheetState,
-        containerColor = ScreenBg,
-        scrimColor = Scrim,
+        containerColor = colors.sheetBg,
+        contentColor = colors.ink,
+        scrimColor = colors.scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         dragHandle = {
             Box(
                 Modifier.padding(top = 12.dp).size(width = 40.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(HandleColor),
+                    .clip(RoundedCornerShape(3.dp)).background(colors.handleColor),
             )
         },
     ) {
         if (!state.loaded) return@ModalBottomSheet
-        val inter = interFamily()
-        val grotesk = spaceGroteskFamily()
+        val fonts = ClinkTheme.fonts
+        val inter = fonts.inter
+        val grotesk = fonts.grotesk
         val onIntent = viewModel::onIntent
         Column(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
@@ -115,47 +106,47 @@ fun LinkOptionsSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(LinkTileBg),
+                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(colors.linkTileBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         state.letter.toString(),
-                        style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TileText),
+                        style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = colors.tileText),
                     )
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         state.groupName,
                         maxLines = 1,
-                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Muted),
+                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = colors.muted),
                     )
                     Text(
                         state.title,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink),
+                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.ink),
                     )
                     Text(
                         state.domain,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
                     )
                 }
             }
             val card = RoundedCornerShape(14.dp)
-            Column(Modifier.fillMaxWidth().clip(card).background(Surface).border(1.dp, CardBorder, card)) {
-                OptionRow(Res.drawable.ic_open, "Open", Ink, true, inter) { onIntent(LinkOptionsIntent.Open) }
-                OptionRow(Res.drawable.ic_move, "Move to group", Ink, true, inter) { onIntent(LinkOptionsIntent.Move) }
-                OptionRow(Res.drawable.ic_edit, "Edit note", Ink, true, inter) { onIntent(LinkOptionsIntent.EditNote) }
-                OptionRow(Res.drawable.ic_copy, "Copy link", Ink, true, inter) { onIntent(LinkOptionsIntent.Copy) }
-                OptionRow(Res.drawable.ic_share, "Share", Ink, true, inter) { onIntent(LinkOptionsIntent.Share) }
+            Column(Modifier.fillMaxWidth().clip(card).background(colors.surface).border(1.dp, colors.cardBorder, card)) {
+                OptionRow(Res.drawable.ic_open, "Open", colors.ink, true, inter) { onIntent(LinkOptionsIntent.Open) }
+                OptionRow(Res.drawable.ic_move, "Move to group", colors.ink, true, inter) { onIntent(LinkOptionsIntent.Move) }
+                OptionRow(Res.drawable.ic_edit, "Edit note", colors.ink, true, inter) { onIntent(LinkOptionsIntent.EditNote) }
+                OptionRow(Res.drawable.ic_copy, "Copy link", colors.ink, true, inter) { onIntent(LinkOptionsIntent.Copy) }
+                OptionRow(Res.drawable.ic_share, "Share", colors.ink, true, inter) { onIntent(LinkOptionsIntent.Share) }
                 OptionRow(
-                    Res.drawable.ic_unread, if (state.read) "Mark as unread" else "Mark as read", Ink, false, inter,
+                    Res.drawable.ic_unread, if (state.read) "Mark as unread" else "Mark as read", colors.ink, false, inter,
                 ) { onIntent(LinkOptionsIntent.ToggleRead) }
             }
-            Column(Modifier.fillMaxWidth().clip(card).background(Surface).border(1.dp, CardBorder, card)) {
-                OptionRow(Res.drawable.ic_delete, "Delete link", DeleteRed, false, inter, bold = true) {
+            Column(Modifier.fillMaxWidth().clip(card).background(colors.surface).border(1.dp, colors.cardBorder, card)) {
+                OptionRow(Res.drawable.ic_delete, "Delete link", colors.deleteRed, false, inter, bold = true) {
                     onIntent(LinkOptionsIntent.Delete)
                 }
             }
@@ -168,12 +159,13 @@ private fun OptionRow(
     icon: DrawableResource, label: String, color: Color, divider: Boolean, inter: FontFamily,
     bold: Boolean = false, onClick: () -> Unit,
 ) {
+    val colors = ClinkTheme.colors
     Row(
         Modifier.fillMaxWidth().height(50.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Image(vectorResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+        Icon(vectorResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         Text(
             label,
             style = TextStyle(
@@ -182,5 +174,5 @@ private fun OptionRow(
             ),
         )
     }
-    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
+    if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rowDivider))
 }

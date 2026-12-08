@@ -1,12 +1,12 @@
 package org.example.clink.feature.move
 
-import androidx.compose.ui.graphics.Color
+import org.example.clink.data.links.GroupColour
 
 data class PickerRow(
     val groupId: String?,
     val name: String,
     val letter: Char,
-    val tint: Color,
+    val colour: GroupColour?,
     val subtitle: String,
     val selected: Boolean,
 )

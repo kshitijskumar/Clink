@@ -101,6 +101,7 @@ class GroupPickerViewModelTest {
         val s = newViewModel().state.value
         assertEquals(listOf("Dev reads", "Games", "Recipes", "Inbox"), s.rows.map { it.name })
         assertEquals(listOf('D', 'G', 'R', 'I'), s.rows.map { it.letter })
+        assertEquals(listOf(GroupColour.Blue, GroupColour.Mint, GroupColour.Peach, null), s.rows.map { it.colour })
         assertEquals("Some title", s.title)
         assertEquals("Keep in Dev reads", s.cta)
         assertEquals("Current group · 2 links", s.rows.single { it.name == "Dev reads" }.subtitle)

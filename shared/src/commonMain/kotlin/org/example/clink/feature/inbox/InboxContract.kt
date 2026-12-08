@@ -1,9 +1,9 @@
 package org.example.clink.feature.inbox
 
-import androidx.compose.ui.graphics.Color
 import org.example.clink.core.ui.LinkRow
+import org.example.clink.data.links.GroupColour
 
-data class InboxSuggestion(val groupId: String, val name: String, val tint: Color)
+data class InboxSuggestion(val groupId: String, val name: String, val colour: GroupColour)
 
 data class InboxRow(val link: LinkRow, val suggestion: InboxSuggestion?)
 

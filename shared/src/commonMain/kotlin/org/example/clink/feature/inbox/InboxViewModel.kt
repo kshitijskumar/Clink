@@ -7,7 +7,6 @@ import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.linkRow
 import org.example.clink.core.ui.movedMessage
-import org.example.clink.core.ui.tint
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.ObserveGroups
@@ -83,6 +82,6 @@ class InboxViewModel(
         val best = groups.filter { it.id in byGroup }
             .maxWithOrNull(compareBy({ byGroup.getValue(it.id).size }, { byGroup.getValue(it.id).maxOf { l -> l.savedAt } }))
             ?: return null
-        return InboxSuggestion(best.id, best.name, best.colour.tint)
+        return InboxSuggestion(best.id, best.name, best.colour)
     }
 }

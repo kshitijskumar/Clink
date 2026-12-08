@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.semantics
@@ -66,23 +65,8 @@ import clink.shared.generated.resources.ic_plus
 import clink.shared.generated.resources.ic_search
 import org.jetbrains.compose.resources.vectorResource
 import org.example.clink.core.mvi.CollectEffects
-import org.example.clink.core.ui.Accent
-import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.ControlBorder
-import org.example.clink.core.ui.Ink
+import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.TileBg
-import org.example.clink.core.ui.TileText
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
-
-private val InboxTile = Color(0xFF2A2D35)
-private val InboxSubtitle = Color(0xFFC9CCD4)
-private val ChipBg = Color(0xFFF1EFEA)
-private val SnackbarAction = Color(0xFFAFC0FF)
 
 @Composable
 fun HomeScreen(
@@ -93,8 +77,10 @@ fun HomeScreen(
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val inter = interFamily()
-    val grotesk = spaceGroteskFamily()
+    val colors = ClinkTheme.colors
+    val fonts = ClinkTheme.fonts
+    val inter = fonts.inter
+    val grotesk = fonts.grotesk
 
     CollectEffects(viewModel.effects) {
         when (it) {
@@ -118,7 +104,7 @@ fun HomeScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(ScreenBg)) {
+    Box(Modifier.fillMaxSize().background(colors.screenBg)) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
             HomeLibrary.Empty -> WelcomeContent(inter, grotesk, viewModel::onIntent)
@@ -134,9 +120,10 @@ fun HomeScreen(
 
 @Composable
 private fun UndoSnackbar(data: SnackbarData, inter: FontFamily) {
+    val colors = ClinkTheme.colors
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Ink).padding(start = 16.dp),
+        Modifier.fillMaxWidth().clip(shape).background(colors.raised).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -144,13 +131,13 @@ private fun UndoSnackbar(data: SnackbarData, inter: FontFamily) {
             modifier = Modifier.weight(1f).padding(vertical = 14.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = Color.White),
+            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.onRaised),
         )
         data.visuals.actionLabel?.let { label ->
             Box(Modifier.height(48.dp).clickable { data.performAction() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                 Text(
                     label,
-                    style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = SnackbarAction),
+                    style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.snackbarAction),
                 )
             }
         }
@@ -165,6 +152,7 @@ private fun LinksContent(
     onOpenGroup: (String) -> Unit,
     onIntent: (HomeIntent) -> Unit,
 ) {
+    val colors = ClinkTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
     ) {
@@ -178,7 +166,7 @@ private fun LinksContent(
                     "Clink",
                     style = TextStyle(
                         fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp,
-                        letterSpacing = (-0.5).sp, color = Ink,
+                        letterSpacing = (-0.5).sp, color = colors.ink,
                     ),
                 )
                 PlusButton(onClick = { onIntent(HomeIntent.NewGroupTapped) })
@@ -204,7 +192,7 @@ private fun LinksContent(
                         "Groups",
                         modifier = Modifier.padding(top = 4.dp),
                         style = TextStyle(
-                            fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink,
+                            fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = colors.ink,
                         ),
                     )
                 }
@@ -224,7 +212,7 @@ private fun LinksContent(
                         "No links match \"${state.query.trim()}\"",
                         modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
                         textAlign = TextAlign.Center,
-                        style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Muted),
+                        style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = colors.muted),
                     )
                 }
             } else {
@@ -238,28 +226,29 @@ private fun LinksContent(
 
 @Composable
 private fun WelcomeContent(inter: FontFamily, grotesk: FontFamily, onIntent: (HomeIntent) -> Unit) {
+    val colors = ClinkTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Accent),
+            Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(colors.accent),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(vectorResource(Res.drawable.ic_bookmark), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(28.dp))
+            Icon(vectorResource(Res.drawable.ic_bookmark), contentDescription = null, tint = colors.onFilled, modifier = Modifier.size(28.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "One place for every link you save",
                 style = TextStyle(
                     fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 32.sp,
-                    lineHeight = 35.2.sp, letterSpacing = (-0.6).sp, color = Ink,
+                    lineHeight = 35.2.sp, letterSpacing = (-0.6).sp, color = colors.ink,
                 ),
             )
             Text(
                 "Stop saving links inside each app and forgetting them. Send them all here, sorted into groups.",
-                style = TextStyle(fontFamily = inter, fontSize = 15.sp, lineHeight = 22.5.sp, color = Muted),
+                style = TextStyle(fontFamily = inter, fontSize = 15.sp, lineHeight = 22.5.sp, color = colors.muted),
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -268,13 +257,13 @@ private fun WelcomeContent(inter: FontFamily, grotesk: FontFamily, onIntent: (Ho
             StepCard(3, "Pick a group, or skip", "Unsorted links wait in the Inbox", inter)
         }
         Box(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(Accent)
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(colors.accent)
                 .clickable { onIntent(HomeIntent.NewGroupTapped) },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 "Create your first group",
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.onFilled),
             )
         }
     }
@@ -282,37 +271,39 @@ private fun WelcomeContent(inter: FontFamily, grotesk: FontFamily, onIntent: (Ho
 
 @Composable
 private fun StepCard(number: Int, title: String, hint: String, inter: FontFamily) {
+    val colors = ClinkTheme.colors
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape).padding(14.dp)
+        Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape).padding(14.dp)
             .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(Ink), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(colors.ink), contentAlignment = Alignment.Center) {
             Text(
                 number.toString(),
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.onInk),
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ink),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink),
             )
-            Text(hint, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = Muted))
+            Text(hint, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted))
         }
     }
 }
 
 @Composable
 private fun PlusButton(onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Surface).border(1.dp, ControlBorder, CircleShape)
+        Modifier.size(44.dp).clip(CircleShape).background(colors.surface).border(1.dp, colors.controlBorder, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(vectorResource(Res.drawable.ic_plus), contentDescription = "New group", tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+        Icon(vectorResource(Res.drawable.ic_plus), contentDescription = "New group", tint = colors.ink, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -324,22 +315,23 @@ private fun SearchField(
     onChange: (String) -> Unit,
     onClear: () -> Unit,
 ) {
+    val colors = ClinkTheme.colors
     val keyboard = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(shape).background(Surface).border(1.dp, CardBorder, shape)
+        Modifier.fillMaxWidth().height(44.dp).clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape)
             .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(vectorResource(Res.drawable.ic_search), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp))
+        Icon(vectorResource(Res.drawable.ic_search), contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
         BasicTextField(
             value = query,
             onValueChange = onChange,
             modifier = Modifier.weight(1f),
             singleLine = true,
-            textStyle = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Ink),
-            cursorBrush = SolidColor(Ink),
+            textStyle = TextStyle(fontFamily = inter, fontSize = 15.sp, color = colors.ink),
+            cursorBrush = SolidColor(colors.ink),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             decorationBox = { inner ->
@@ -347,7 +339,7 @@ private fun SearchField(
                     if (query.isEmpty()) {
                         Text(
                             placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = Muted),
+                            style = TextStyle(fontFamily = inter, fontSize = 15.sp, color = colors.muted),
                         )
                     }
                     inner()
@@ -356,7 +348,7 @@ private fun SearchField(
         )
         if (query.isNotEmpty()) {
             Box(Modifier.size(44.dp).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
-                Icon(vectorResource(Res.drawable.ic_close), contentDescription = "Clear search", tint = Color.Unspecified)
+                Icon(vectorResource(Res.drawable.ic_close), contentDescription = "Clear search", tint = colors.muted)
             }
         }
     }
@@ -364,56 +356,59 @@ private fun SearchField(
 
 @Composable
 private fun InboxCard(count: Int, inter: FontFamily, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.inboxCard).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(InboxTile),
+            Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(colors.inboxTile),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(vectorResource(Res.drawable.ic_inbox), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+            Icon(vectorResource(Res.drawable.ic_inbox), contentDescription = null, tint = colors.onFilled, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 "Inbox · $count unsorted",
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.onFilled),
             )
             Text(
                 "Saved without a group — sort in one tap",
-                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = InboxSubtitle),
+                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.inboxSubtitle),
             )
         }
-        Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(18.dp))
+        Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = colors.onFilled, modifier = Modifier.size(18.dp))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamily, modifier: Modifier, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
+    val swatch = colors.groupSwatch(card.colour)
     val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.heightIn(min = 124.dp).clip(shape).background(Surface).border(1.dp, CardBorder, shape)
+        modifier.heightIn(min = 124.dp).clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape)
             .clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            LetterTile(card.letter, 36, 10, 15, card.tint, Ink, grotesk)
+            LetterTile(card.letter, 36, 10, 15, swatch.background, swatch.letter, grotesk)
             Text(
                 card.count.toString(),
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Muted),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = colors.muted),
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 card.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ink),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink),
             )
             Text(
                 card.addedText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
             )
         }
         FlowRow(
@@ -424,9 +419,9 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
             card.sources.forEach { source ->
                 Text(
                     source, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(ChipBg)
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(colors.chipBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = TileText),
+                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = colors.tileText),
                 )
             }
         }
@@ -435,22 +430,23 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
 
 @Composable
 private fun ResultRowItem(row: ResultRow, inter: FontFamily, grotesk: FontFamily, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape)
+        Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape)
             .clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        LetterTile(row.letter, 40, 10, 15, TileBg, Muted, grotesk)
+        LetterTile(row.letter, 40, 10, 15, colors.tileBg, colors.muted, grotesk)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 row.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Ink),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink),
             )
             Text(
                 "${row.domain} · ${row.groupLabel}", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
             )
         }
     }

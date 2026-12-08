@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep in sync with LightClinkColors.screenBg in ClinkTheme.kt -->
+    <color name="screen_bg">#F6F5F1</color>
+</resources>

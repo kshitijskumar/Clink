@@ -8,7 +8,6 @@ import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.linkRow
 import org.example.clink.core.ui.linksText
-import org.example.clink.core.ui.tint
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.LinkGroup
@@ -96,7 +95,7 @@ class GroupDetailViewModel(
         }
         return GroupDetailState(
             header = GroupHeader(
-                group.id, group.name, countText, groupMark(group.name), group.colour.tint, mine.size, unread, summary,
+                group.id, group.name, countText, groupMark(group.name), group.colour, mine.size, unread, summary,
             ),
             filter = filter,
             rows = visible.map { linkRow(it, now) },

@@ -5,10 +5,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.INBOX_NAME
-import org.example.clink.core.ui.TileBg
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.movedMessage
-import org.example.clink.core.ui.tint
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.ObserveGroups
 import org.example.clink.data.links.SavedLink
@@ -80,11 +78,11 @@ class GroupPickerViewModel(
                 groupId = g.id,
                 name = g.name,
                 letter = groupMark(g.name),
-                tint = g.colour.tint,
+                colour = g.colour,
                 subtitle = if (g.id == current) "Current group · $links" else links,
                 selected = g.id == selected,
             )
-        } + PickerRow(null, INBOX_NAME, INBOX_NAME.first(), TileBg, "No group", selected == null)
+        } + PickerRow(null, INBOX_NAME, INBOX_NAME.first(), null, "No group", selected == null)
         setState {
             GroupPickerState(
                 loaded = true,

@@ -1,6 +1,5 @@
 package org.example.clink.feature.group
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -32,17 +32,8 @@ import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_delete
 import clink.shared.generated.resources.ic_edit
 import kotlinx.coroutines.launch
-import org.example.clink.core.ui.CardBorder
-import org.example.clink.core.ui.DeleteRed
-import org.example.clink.core.ui.HandleColor
-import org.example.clink.core.ui.Ink
+import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
-import org.example.clink.core.ui.Muted
-import org.example.clink.core.ui.ScreenBg
-import org.example.clink.core.ui.Scrim
-import org.example.clink.core.ui.Surface
-import org.example.clink.core.ui.interFamily
-import org.example.clink.core.ui.spaceGroteskFamily
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -59,19 +50,23 @@ internal fun GroupOptionsSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     val scope = rememberCoroutineScope()
-    val inter = interFamily()
-    val grotesk = spaceGroteskFamily()
+    val colors = ClinkTheme.colors
+    val fonts = ClinkTheme.fonts
+    val inter = fonts.inter
+    val grotesk = fonts.grotesk
+    val swatch = colors.groupSwatch(header.colour)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ScreenBg,
-        scrimColor = Scrim,
+        containerColor = colors.sheetBg,
+        contentColor = colors.ink,
+        scrimColor = colors.scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         dragHandle = {
             Box(
                 Modifier.padding(top = 12.dp).size(width = 40.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(HandleColor),
+                    .clip(RoundedCornerShape(3.dp)).background(colors.handleColor),
             )
         },
     ) {
@@ -84,15 +79,15 @@ internal fun GroupOptionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                LetterTile(header.letter, 44, 10, 16, header.tint, Ink, grotesk)
+                LetterTile(header.letter, 44, 10, 16, swatch.background, swatch.letter, grotesk)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink),
+                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.ink),
                     )
                     Text(
                         header.countText,
-                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = Muted),
+                        style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
                     )
                 }
             }
@@ -108,11 +103,11 @@ internal fun GroupOptionsSheet(
             }
             OptionCard(
                 card, Res.drawable.ic_edit, "Rename & change colour",
-                TextStyle(fontFamily = inter, fontSize = 15.sp, color = Ink),
+                TextStyle(fontFamily = inter, fontSize = 15.sp, color = colors.ink),
             ) { hideThen(onRename) }
             OptionCard(
                 card, Res.drawable.ic_delete, "Delete group",
-                TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = DeleteRed),
+                TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.deleteRed),
             ) { hideThen(onDelete) }
         }
     }
@@ -126,13 +121,14 @@ private fun OptionCard(
     style: TextStyle,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().clip(shape).background(Surface).border(1.dp, CardBorder, shape)) {
+    val colors = ClinkTheme.colors
+    Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape)) {
         Row(
             Modifier.fillMaxWidth().height(50.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Image(vectorResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(vectorResource(icon), contentDescription = null, tint = style.color, modifier = Modifier.size(20.dp))
             Text(label, style = style)
         }
     }

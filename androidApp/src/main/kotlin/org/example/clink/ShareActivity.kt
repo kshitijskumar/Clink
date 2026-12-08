@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import org.example.clink.feature.share.ShareSheet
 import org.example.clink.feature.share.SharedContent
 
@@ -23,6 +24,7 @@ class ShareActivity : ComponentActivity() {
             senderAppName = senderAppName(),
         )
         setContent {
+            SystemBarsEffect(isSystemInDarkTheme())
             ShareSheet(
                 container = (application as ClinkApplication).container,
                 content = content,

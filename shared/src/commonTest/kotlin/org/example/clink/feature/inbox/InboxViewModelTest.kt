@@ -1,6 +1,5 @@
 package org.example.clink.feature.inbox
 
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
+import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.observeGroupsOf
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
@@ -236,7 +236,7 @@ class InboxViewModelTest {
     @Test
     fun suggestionFromSameDomainInGroup() = runTest {
         val vm = newViewModel(link("a", domain = "site.com"), link("g", groupId = "recipes", domain = "site.com"))
-        assertEquals(InboxSuggestion("recipes", "Recipes", Color(0xFFF6E3CF)), vm.suggestionFor("a"))
+        assertEquals(InboxSuggestion("recipes", "Recipes", GroupColour.Peach), vm.suggestionFor("a"))
     }
 
     @Test

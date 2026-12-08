@@ -1,6 +1,5 @@
 package org.example.clink.feature.group
 
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -146,7 +145,7 @@ class GroupDetailViewModelTest {
         val header = vm.state.value.header!!
         assertEquals("Recipes", header.name)
         assertEquals('R', header.letter)
-        assertEquals(Color(0xFFF6E3CF), header.tint)
+        assertEquals(GroupColour.Peach, header.colour)
     }
 
     @Test
@@ -272,7 +271,7 @@ class GroupDetailViewModelTest {
         val header = vm.state.value.header!!
         assertEquals("Zeta", header.name)
         assertEquals('Z', header.letter)
-        assertEquals(Color(0xFFF7DDE0), header.tint)
+        assertEquals(GroupColour.Rose, header.colour)
     }
 
     @Test
