@@ -131,7 +131,7 @@ private fun UndoSnackbar(data: SnackbarData, inter: FontFamily) {
             modifier = Modifier.weight(1f).padding(vertical = 14.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.onFilled),
+            style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.onRaised),
         )
         data.visuals.actionLabel?.let { label ->
             Box(Modifier.height(48.dp).clickable { data.performAction() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {

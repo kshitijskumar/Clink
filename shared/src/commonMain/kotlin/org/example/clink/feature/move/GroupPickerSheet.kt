@@ -156,7 +156,7 @@ private fun PickerRowItem(row: PickerRow, divider: Boolean, inter: FontFamily, g
                 Icon(vectorResource(Res.drawable.ic_check), contentDescription = "Selected", tint = colors.onFilled, modifier = Modifier.size(14.dp))
             }
         } else {
-            Box(Modifier.size(22.dp).border(2.dp, colors.handleColor, CircleShape))
+            Box(Modifier.size(22.dp).border(2.dp, colors.radioBorder, CircleShape))
         }
     }
     if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rowDivider))

@@ -35,6 +35,7 @@ internal data class ClinkColors(
     val raised: Color,
     val cardBorder: Color,
     val controlBorder: Color,
+    val radioBorder: Color,
     val rowDivider: Color,
     val ink: Color,
     val onInk: Color,
@@ -48,6 +49,7 @@ internal data class ClinkColors(
     val accent: Color,
     val accentText: Color,
     val snackbarAction: Color,
+    val onRaised: Color,
     val onFilled: Color,
     val inboxCard: Color,
     val inboxTile: Color,
@@ -79,6 +81,7 @@ internal data class ClinkFonts(
 )
 
 private val LightInk = Color(0xFF16181D)
+private val DarkAccentText = Color(0xFF9FB1FF)
 
 private val LightClinkColors = ClinkColors(
     screenBg = Color(0xFFF6F5F1),
@@ -87,6 +90,7 @@ private val LightClinkColors = ClinkColors(
     raised = Color(0xFF16181D),
     cardBorder = Color(0xFFE4E2DC),
     controlBorder = Color(0xFFD6D3CB),
+    radioBorder = Color(0xFF8A8E99),
     rowDivider = Color(0xFFECEAE4),
     ink = LightInk,
     onInk = Color(0xFFFFFFFF),
@@ -100,6 +104,7 @@ private val LightClinkColors = ClinkColors(
     accent = Color(0xFF2F4BDB),
     accentText = Color(0xFF2F4BDB),
     snackbarAction = Color(0xFFAFC0FF),
+    onRaised = Color(0xFFFFFFFF),
     onFilled = Color(0xFFFFFFFF),
     inboxCard = Color(0xFF16181D),
     inboxTile = Color(0xFF2A2D35),
@@ -122,6 +127,7 @@ private val DarkClinkColors = ClinkColors(
     raised = Color(0xFF2C2E34),
     cardBorder = Color(0xFF2A2C31),
     controlBorder = Color(0xFF3A3D44),
+    radioBorder = Color(0xFF6B6F7A),
     rowDivider = Color(0xFF25272C),
     ink = Color(0xFFEDECE8),
     onInk = Color(0xFF131416),
@@ -133,8 +139,9 @@ private val DarkClinkColors = ClinkColors(
     handleColor = Color(0xFF4A4D55),
     scrim = Color(0x99000000),
     accent = Color(0xFF3D5AEB),
-    accentText = Color(0xFF9FB1FF),
-    snackbarAction = Color(0xFF9FB1FF),
+    accentText = DarkAccentText,
+    snackbarAction = DarkAccentText,
+    onRaised = Color(0xFFEDECE8),
     onFilled = Color(0xFFFFFFFF),
     inboxCard = Color(0xFF1E2650),
     inboxTile = Color(0xFF2B3570),
