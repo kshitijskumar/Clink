@@ -1,6 +1,7 @@
 package org.example.clink.core.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -202,6 +203,7 @@ internal fun ClinkTheme(
     CompositionLocalProvider(
         LocalClinkColors provides colors,
         LocalClinkFonts provides fonts,
+        LocalContentColor provides colors.ink,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
