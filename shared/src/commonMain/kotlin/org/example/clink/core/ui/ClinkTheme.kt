@@ -157,7 +157,7 @@ private val DarkClinkColors = ClinkColors(
     groupStone = GroupSwatch(background = Color(0xFF34332F), letter = Color(0xFFDAD7CE)),
 )
 
-private val LocalClinkColors = staticCompositionLocalOf { LightClinkColors }
+private val LocalClinkColors = staticCompositionLocalOf<ClinkColors> { error("ClinkTheme not provided") }
 private val LocalClinkFonts = staticCompositionLocalOf<ClinkFonts> { error("ClinkTheme not provided") }
 
 internal object ClinkTheme {
