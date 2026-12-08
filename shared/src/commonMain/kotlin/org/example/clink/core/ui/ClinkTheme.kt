@@ -84,7 +84,7 @@ private val LightInk = Color(0xFF16181D)
 private val DarkAccentText = Color(0xFF9FB1FF)
 
 private val LightClinkColors = ClinkColors(
-    screenBg = Color(0xFFF6F5F1),
+    screenBg = Color(0xFFF6F5F1), // Keep in sync with values/colors.xml screen_bg
     sheetBg = Color(0xFFF6F5F1),
     surface = Color(0xFFFFFFFF),
     raised = Color(0xFF16181D),
@@ -121,7 +121,7 @@ private val LightClinkColors = ClinkColors(
 )
 
 private val DarkClinkColors = ClinkColors(
-    screenBg = Color(0xFF131416),
+    screenBg = Color(0xFF131416), // Keep in sync with values-night/colors.xml screen_bg
     sheetBg = Color(0xFF18191C),
     surface = Color(0xFF1E1F23),
     raised = Color(0xFF2C2E34),
