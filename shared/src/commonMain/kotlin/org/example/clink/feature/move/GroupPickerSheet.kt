@@ -70,6 +70,7 @@ fun GroupPickerSheet(
         onDismissRequest = { viewModel.onIntent(GroupPickerIntent.Dismiss) },
         sheetState = sheetState,
         containerColor = colors.sheetBg,
+        contentColor = colors.ink,
         scrimColor = colors.scrim,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         dragHandle = {
