@@ -8,6 +8,15 @@ links end up in a dozen places and you never see them again. Clink gives them
 one home. Share a link to Clink from any app, drop it into a group, and find it
 later.
 
+## Screenshots
+
+| Inbox | Link options | Library, dark | Group, dark |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/inbox.png" width="200" alt="Inbox with suggested groups"> | <img src="docs/screenshots/link-options.png" width="200" alt="Link options sheet"> | <img src="docs/screenshots/library-dark.png" width="200" alt="Library in dark mode"> | <img src="docs/screenshots/group-dark.png" width="200" alt="Group in dark mode"> |
+
+Screens are from the app's design mockups, so details can differ a little from
+the current build.
+
 ## How it works
 
 1. **Tap Share in any app.** Social, browser, chat or video.
@@ -39,15 +48,6 @@ After you save, the sheet closes and you stay in the app you came from.
 - **Dark mode.** Follows your system setting.
 - **Private by default.** Everything is stored on your device. No account, no
   sign-in.
-
-## Screenshots
-
-| Inbox | Link options | Library, dark | Group, dark |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/inbox.png" width="200" alt="Inbox with suggested groups"> | <img src="docs/screenshots/link-options.png" width="200" alt="Link options sheet"> | <img src="docs/screenshots/library-dark.png" width="200" alt="Library in dark mode"> | <img src="docs/screenshots/group-dark.png" width="200" alt="Group in dark mode"> |
-
-Screens are from the app's design mockups, so details can differ a little from
-the current build.
 
 ## Platforms
 
