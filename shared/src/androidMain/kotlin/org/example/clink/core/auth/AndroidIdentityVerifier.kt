@@ -83,8 +83,7 @@ class AndroidIdentityVerifier internal constructor(
                 handleEvent(session, event)
             }
         } catch (_: Exception) {
-            finish(session, false)
-            return null
+            null
         }
         if (handle == null) {
             finish(session, false)
