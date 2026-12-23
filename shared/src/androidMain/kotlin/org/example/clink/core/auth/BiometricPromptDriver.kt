@@ -11,6 +11,8 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 internal class BiometricPromptDriver(
     private val context: Context,
@@ -41,8 +43,25 @@ internal class BiometricPromptDriver(
             .setAllowedAuthenticators(authenticators)
             .build()
 
+        val lifecycle = activity.lifecycle
+        lateinit var destroyObserver: LifecycleEventObserver
+        var detached = false
+        fun detachObserver() {
+            if (!detached) {
+                detached = true
+                lifecycle.removeObserver(destroyObserver)
+            }
+        }
+        destroyObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY && !activity.isChangingConfigurations) {
+                detachObserver()
+                onEvent(PromptEvent.Error)
+            }
+        }
+
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                detachObserver()
                 onEvent(PromptEvent.Succeeded)
             }
 
@@ -51,12 +70,19 @@ internal class BiometricPromptDriver(
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                detachObserver()
                 onEvent(PromptEvent.Error)
             }
         }
 
+        lifecycle.addObserver(destroyObserver)
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
-        prompt.authenticate(promptInfo)
+        try {
+            prompt.authenticate(promptInfo)
+        } catch (e: Exception) {
+            detachObserver()
+            throw e
+        }
         return PromptCancelHandle { prompt.cancelAuthentication() }
     }
 
