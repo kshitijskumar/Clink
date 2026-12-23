@@ -11,6 +11,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.example.clink.data.db.ClinkDatabase
+import org.example.clink.data.db.GroupEntity
+import org.example.clink.data.db.SavedLinkEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -95,6 +97,8 @@ class GroupStoreTest {
     }
 
     private fun Fixture.links() = database.savedLinkQueries.selectAll().executeAsList().associateBy { it.url }
+
+    private fun Fixture.rows() = database.groupQueries.selectAll().executeAsList().associateBy { it.id }
 
     @Test
     fun deleteMoveToInboxRemovesGroupAndClearsLinkGroupOnly() = runTest {
@@ -231,5 +235,138 @@ class GroupStoreTest {
         runCurrent()
         assertEquals(listOf(id), groupEmissions.last().map { it.id })
         assertEquals(1, linkEmissions.last())
+    }
+
+    @Test
+    fun createIsPublicUnlessAskedPrivate() = runTest {
+        val store = newFixture().store
+        val public = store.create("Books", GroupColour.Rose)
+        val private = store.create("Diary", GroupColour.Blue, isPrivate = true)
+        assertEquals(
+            setOf(
+                LinkGroup(public, "Books", GroupColour.Rose, isPrivate = false),
+                LinkGroup(private, "Diary", GroupColour.Blue, isPrivate = true),
+            ),
+            store.watchAll().first().toSet(),
+        )
+    }
+
+    @Test
+    fun setPrivateChangesOnlyThatGroupsPrivacyAndReEmits() = runTest {
+        val f = newFixture()
+        val id = f.store.create("Books", GroupColour.Rose)
+        val other = f.store.create("Other", GroupColour.Blue)
+        f.addLink("a", id, isRead = true)
+        f.addLink("b", other)
+        val rows = f.rows()
+        val links = f.links()
+        val emissions = mutableListOf<Map<String, LinkGroup>>()
+        backgroundScope.launch { f.store.watchAll().collect { groups -> emissions += groups.associateBy { it.id } } }
+        runCurrent()
+
+        for (isPrivate in listOf(true, false)) {
+            val emitted = emissions.size
+            f.store.setPrivate(id, isPrivate)
+            runCurrent()
+            assertEquals(emitted + 1, emissions.size)
+            assertEquals(
+                mapOf(
+                    id to LinkGroup(id, "Books", GroupColour.Rose, isPrivate),
+                    other to LinkGroup(other, "Other", GroupColour.Blue),
+                ),
+                emissions.last(),
+            )
+            assertEquals(rows + (id to rows.getValue(id).copy(isPrivate = isPrivate)), f.rows())
+            assertEquals(links, f.links())
+        }
+    }
+
+    @Test
+    fun setPrivateOfUnknownIdChangesNothing() = runTest {
+        val f = newFixture()
+        f.store.create("Books", GroupColour.Rose)
+        f.store.create("Diary", GroupColour.Blue, isPrivate = true)
+        val rows = f.rows()
+        for (isPrivate in listOf(true, false)) {
+            f.store.setPrivate("missing", isPrivate)
+            assertEquals(rows, f.rows())
+        }
+    }
+
+    @Test
+    fun updateKeepsPrivacy() = runTest {
+        for (isPrivate in listOf(true, false)) {
+            val store = newFixture().store
+            val id = store.create("Books", GroupColour.Blue, isPrivate)
+            store.update(id, "Reading", GroupColour.Mint)
+            assertEquals(listOf(LinkGroup(id, "Reading", GroupColour.Mint, isPrivate)), store.watchAll().first())
+        }
+    }
+
+    @Test
+    fun deleteAndRestoreKeepPrivacyInBothModes() = runTest {
+        for (mode in LinksOnDelete.entries) {
+            for (isPrivate in listOf(true, false)) {
+                val store = newFixture().store
+                val id = store.create("Books", GroupColour.Rose, isPrivate)
+                val expected = LinkGroup(id, "Books", GroupColour.Rose, isPrivate)
+                val deleted = store.delete(id, mode)!!
+                assertEquals(expected, deleted.group)
+                store.restore(deleted)
+                assertEquals(listOf(expected), store.watchAll().first())
+            }
+        }
+    }
+
+    @Test
+    fun migrationFromV2KeepsGroupsAsPublicAndLinksUnchanged() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        listOf(
+            """CREATE TABLE GroupEntity (
+                id TEXT NOT NULL PRIMARY KEY,
+                name TEXT NOT NULL,
+                colour TEXT NOT NULL,
+                createdAtEpochMillis INTEGER NOT NULL
+            )""",
+            """CREATE TABLE SavedLinkEntity (
+                url TEXT NOT NULL PRIMARY KEY,
+                title TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                senderApp TEXT,
+                groupId TEXT,
+                note TEXT,
+                savedAtEpochMillis INTEGER NOT NULL,
+                isRead INTEGER NOT NULL DEFAULT 0
+            )""",
+            "INSERT INTO GroupEntity VALUES ('g1', 'Books', 'Rose', 100)",
+            "INSERT INTO GroupEntity VALUES ('g2', 'Games', 'Mint', 200)",
+            "INSERT INTO SavedLinkEntity VALUES ('a', 'Title a', 'a.com', 'Chrome', 'g1', 'note', 1000, 1)",
+            "INSERT INTO SavedLinkEntity VALUES ('b', 'Title b', 'b.com', NULL, NULL, NULL, 2000, 0)",
+        ).forEach { driver.execute(null, it, 0) }
+
+        ClinkDatabase.Schema.migrate(driver, 2, 3)
+
+        assertEquals(3L, ClinkDatabase.Schema.version)
+        val database = ClinkDatabase(driver)
+        val f = Fixture(SqlDelightGroupStore(database, clock, StandardTestDispatcher(testScheduler)), database)
+        assertEquals(
+            mapOf(
+                "g1" to GroupEntity("g1", "Books", "Rose", 100, isPrivate = false),
+                "g2" to GroupEntity("g2", "Games", "Mint", 200, isPrivate = false),
+            ),
+            f.rows(),
+        )
+        assertEquals(
+            mapOf(
+                "a" to SavedLinkEntity("a", "Title a", "a.com", "Chrome", "g1", "note", 1_000, true),
+                "b" to SavedLinkEntity("b", "Title b", "b.com", null, null, null, 2_000, false),
+            ),
+            f.links(),
+        )
+        f.store.setPrivate("g1", true)
+        assertEquals(
+            LinkGroup("g1", "Books", GroupColour.Rose, isPrivate = true),
+            f.store.watchAll().first().byId("g1"),
+        )
     }
 }

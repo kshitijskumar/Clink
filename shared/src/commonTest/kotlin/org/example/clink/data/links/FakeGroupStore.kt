@@ -22,10 +22,10 @@ internal class FakeGroupStore(initial: List<LinkGroup> = TestGroups) : GroupStor
 
     override fun watchAll(): Flow<List<LinkGroup>> = groups
 
-    override suspend fun create(name: String, colour: GroupColour): String {
+    override suspend fun create(name: String, colour: GroupColour, isPrivate: Boolean): String {
         createCalls += name to colour
         if (failWrites) error("write failed")
-        groups.value += LinkGroup(nextId, name, colour)
+        groups.value += LinkGroup(nextId, name, colour, isPrivate)
         return nextId
     }
 
@@ -33,6 +33,11 @@ internal class FakeGroupStore(initial: List<LinkGroup> = TestGroups) : GroupStor
         updateCalls += Triple(id, name, colour)
         if (failWrites) error("write failed")
         groups.value = groups.value.map { if (it.id == id) it.copy(name = name, colour = colour) else it }
+    }
+
+    override suspend fun setPrivate(id: String, isPrivate: Boolean) {
+        if (failWrites) error("write failed")
+        groups.value = groups.value.map { if (it.id == id) it.copy(isPrivate = isPrivate) else it }
     }
 
     override suspend fun delete(id: String, linksOnDelete: LinksOnDelete): DeletedGroup? {
