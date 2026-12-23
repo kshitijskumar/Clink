@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.SqlDriver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import org.example.clink.core.auth.IdentityVerifier
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.db.ClinkDatabase
 import org.example.clink.data.links.DeletedGroupHolder
@@ -24,6 +25,7 @@ class AppDispatchers(
 class AppContainer(
     driver: SqlDriver,
     val linkActions: LinkActions,
+    val identityVerifier: IdentityVerifier,
     val dispatchers: AppDispatchers = AppDispatchers(),
     val clock: Clock = Clock.System,
 ) {
