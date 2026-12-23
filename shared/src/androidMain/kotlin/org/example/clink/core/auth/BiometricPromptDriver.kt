@@ -14,6 +14,34 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
+internal class HostDestroyGuard(
+    removeObserver: () -> Unit,
+    onHostDestroyed: () -> Unit,
+) {
+    private var removeObserver: (() -> Unit)? = removeObserver
+    private var onHostDestroyed: (() -> Unit)? = onHostDestroyed
+    private var detached = false
+
+    fun detach() {
+        if (!detached) {
+            detached = true
+            val remove = removeObserver
+            removeObserver = null
+            onHostDestroyed = null
+            remove?.invoke()
+        }
+    }
+
+    fun onDestroy(isChangingConfigurations: Boolean) {
+        if (detached) return
+        val notify = onHostDestroyed
+        detach()
+        if (!isChangingConfigurations) {
+            notify?.invoke()
+        }
+    }
+}
+
 internal class BiometricPromptDriver(
     private val context: Context,
     private val activityProvider: () -> FragmentActivity?,
@@ -45,23 +73,19 @@ internal class BiometricPromptDriver(
 
         val lifecycle = activity.lifecycle
         lateinit var destroyObserver: LifecycleEventObserver
-        var detached = false
-        fun detachObserver() {
-            if (!detached) {
-                detached = true
-                lifecycle.removeObserver(destroyObserver)
-            }
-        }
+        val guard = HostDestroyGuard(
+            removeObserver = { lifecycle.removeObserver(destroyObserver) },
+            onHostDestroyed = { onEvent(PromptEvent.Error) },
+        )
         destroyObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_DESTROY && !activity.isChangingConfigurations) {
-                detachObserver()
-                onEvent(PromptEvent.Error)
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                guard.onDestroy(activity.isChangingConfigurations)
             }
         }
 
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                detachObserver()
+                guard.detach()
                 onEvent(PromptEvent.Succeeded)
             }
 
@@ -70,7 +94,7 @@ internal class BiometricPromptDriver(
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                detachObserver()
+                guard.detach()
                 onEvent(PromptEvent.Error)
             }
         }
@@ -80,7 +104,7 @@ internal class BiometricPromptDriver(
         try {
             prompt.authenticate(promptInfo)
         } catch (e: Exception) {
-            detachObserver()
+            guard.detach()
             throw e
         }
         return PromptCancelHandle { prompt.cancelAuthentication() }
