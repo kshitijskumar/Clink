@@ -2,7 +2,6 @@ package org.example.clink.feature.home
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.url.LinkActions
@@ -15,9 +14,10 @@ import org.example.clink.core.ui.linksText
 import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.Library
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.time.Clock
@@ -27,23 +27,22 @@ class HomeViewModel(
     private val store: SavedLinkStore,
     private val groupStore: GroupStore,
     private val deletedGroups: DeletedGroupHolder,
-    private val observeGroups: ObserveGroups,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
     private val clock: Clock,
     private val actions: LinkActions,
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(
     HomeState.DEFAULT,
 ) {
 
-    private var links: List<SavedLink>? = null
-    private var groups: List<LinkGroup>? = null
+    private var library: Library? = null
     private var resumed = false
     private var pending: DeletedGroup? = null
 
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (latestLinks, latestGroups) ->
-                links = latestLinks
-                groups = latestGroups
+            observeVisibleLibrary().collect { latest ->
+                library = latest
+                if (latest.locked && pending?.group?.isPrivate == true) endUndo()
                 refresh()
             }
         }
@@ -86,9 +85,8 @@ class HomeViewModel(
     }
 
     private fun refresh(query: String = state.value.query) {
-        val all = links ?: return
-        val groups = groups ?: return
-        setState { deriveState(all, groups, query, clock.now()).copy(undoMessage = undoMessage) }
+        val library = library ?: return
+        setState { deriveState(library.links, library.groups, query, clock.now()).copy(undoMessage = undoMessage) }
     }
 
     private fun endUndo() {

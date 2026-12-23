@@ -17,7 +17,8 @@ import kotlinx.coroutines.test.setMain
 import androidx.lifecycle.viewModelScope
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -26,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -69,6 +71,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -97,6 +100,8 @@ class LinkDetailViewModelTest {
     private val url = "https://example.com/a?x=1#f"
     private val store = FakeSavedLinkStore()
     private val actions = FakeLinkActions()
+    private val groupStore = FakeGroupStore()
+    private val lock = PrivacyLock()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -119,7 +124,7 @@ class LinkDetailViewModelTest {
         timeZone: TimeZone = TimeZone.UTC,
     ): LinkDetailViewModel {
         store.links.value = links.toList()
-        val vm = LinkDetailViewModel(url, store, observeGroupsOf(), timeZone, actions)
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store), timeZone, actions)
         advanceUntilIdle()
         return vm
     }
@@ -152,7 +157,7 @@ class LinkDetailViewModelTest {
 
     @Test
     fun notLoadedBeforeFirstEmission() = runTest {
-        val vm = LinkDetailViewModel(url, store, observeGroupsOf(), TimeZone.UTC, actions)
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store), TimeZone.UTC, actions)
         assertEquals(false, vm.state.value.loaded)
     }
 
@@ -319,7 +324,7 @@ class LinkDetailViewModelTest {
     @Test
     fun missingLinkOnFirstEmissionCloses() = runTest {
         store.links.value = emptyList()
-        val vm = LinkDetailViewModel(url, store, observeGroupsOf(), TimeZone.UTC, actions)
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store), TimeZone.UTC, actions)
         advanceUntilIdle()
         assertEquals(listOf<LinkDetailEffect>(LinkDetailEffect.Close), drainEffects(vm))
     }
@@ -393,6 +398,130 @@ class LinkDetailViewModelTest {
         send(vm, LinkDetailIntent.Resumed)
         send(vm, LinkDetailIntent.ScreenLeft)
         send(vm, LinkDetailIntent.BackTapped)
+        assertEquals(emptyList(), drainEffects(vm))
+    }
+
+    private suspend fun TestScope.privatePage(): LinkDetailViewModel {
+        groupStore.setPrivate("recipes", true)
+        lock.unlock()
+        store.links.value = listOf(link())
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), TimeZone.UTC, actions)
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun TestScope.lockNow() {
+        lock.lock()
+        advanceUntilIdle()
+    }
+
+    private fun edited(note: String) = listOf<Pair<String, String?>>(url to note)
+
+    @Test
+    fun unlockedPrivatePageShowsTheLink() = runTest {
+        val vm = privatePage()
+        assertEquals("Some title", vm.state.value.title)
+        assertEquals("Recipes", vm.state.value.groupName)
+    }
+
+    @Test
+    fun lockingBlanksThePageSavesTheNoteOnceAndSendsNoClose() = runTest {
+        val vm = privatePage()
+        send(vm, LinkDetailIntent.NoteChanged("edited"))
+        lockNow()
+        assertEquals(LinkDetailState(url = url), vm.state.value)
+        send(vm, LinkDetailIntent.ScreenLeft)
+        assertEquals(edited("edited"), store.noteCalls)
+        assertEquals(emptyList(), drainEffects(vm))
+    }
+
+    @Test
+    fun lockingWithAnUnchangedNoteWritesNothing() = runTest {
+        privatePage()
+        lockNow()
+        assertEquals(emptyList(), store.noteCalls)
+    }
+
+    @Test
+    fun pageIsBlankBeforeASlowWriteFinishes() = runTest {
+        val vm = privatePage()
+        send(vm, LinkDetailIntent.NoteChanged("edited"))
+        store.setNoteGate = CompletableDeferred()
+        lockNow()
+        assertEquals(LinkDetailState(url = url), vm.state.value)
+        assertEquals(emptyList(), store.noteCalls)
+        store.setNoteGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(edited("edited"), store.noteCalls)
+    }
+
+    @Test
+    fun lockingDuringAHeldSaveWritesOnce() = runTest {
+        val vm = privatePage()
+        send(vm, LinkDetailIntent.NoteChanged("edited"))
+        store.setNoteGate = CompletableDeferred()
+        send(vm, LinkDetailIntent.ScreenLeft)
+        lockNow()
+        store.setNoteGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(edited("edited"), store.noteCalls)
+    }
+
+    @Test
+    fun newerDraftIsWrittenAfterAHeldSaveEvenIfCleared() = runTest {
+        val vm = privatePage()
+        send(vm, LinkDetailIntent.NoteChanged("first"))
+        store.setNoteGate = CompletableDeferred()
+        send(vm, LinkDetailIntent.ScreenLeft)
+        send(vm, LinkDetailIntent.NoteChanged("second"))
+        send(vm, LinkDetailIntent.ScreenLeft)
+        vm.viewModelScope.cancel()
+        store.setNoteGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(edited("first") + edited("second"), store.noteCalls)
+    }
+
+    @Test
+    fun updateDuringAHeldSaveKeepsTheDraftOnScreen() = runTest {
+        val vm = privatePage()
+        send(vm, LinkDetailIntent.NoteChanged("edited"))
+        store.setNoteGate = CompletableDeferred()
+        send(vm, LinkDetailIntent.ScreenLeft)
+        store.links.value = listOf(link(isRead = true))
+        advanceUntilIdle()
+        assertEquals("edited", vm.state.value.note)
+        store.setNoteGate!!.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun publicPageIsUnchangedByLocking() = runTest {
+        lock.unlock()
+        store.links.value = listOf(link())
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), TimeZone.UTC, actions)
+        advanceUntilIdle()
+        val before = vm.state.value
+        lockNow()
+        assertEquals(before, vm.state.value)
+    }
+
+    @Test
+    fun movingToAPrivateGroupWhileUnlockedKeepsThePage() = runTest {
+        val vm = privatePage()
+        groupStore.setPrivate("games", true)
+        store.move(url, "games")
+        advanceUntilIdle()
+        assertEquals("Games", vm.state.value.groupName)
+        assertEquals("Some title", vm.state.value.title)
+    }
+
+    @Test
+    fun privatePageOpenedWhileLockedStaysBlankAndSendsNoClose() = runTest {
+        groupStore.setPrivate("recipes", true)
+        store.links.value = listOf(link())
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), TimeZone.UTC, actions)
+        advanceUntilIdle()
+        assertEquals(LinkDetailState(url = url), vm.state.value)
         assertEquals(emptyList(), drainEffects(vm))
     }
 }

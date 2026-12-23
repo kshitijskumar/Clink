@@ -60,7 +60,7 @@ fun ShareSheet(
     onSaved: (message: String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val viewModel = viewModel { ShareSheetViewModel(content, container.savedLinkStore, container.observeGroups) }
+    val viewModel = viewModel { ShareSheetViewModel(content, container.savedLinkStore, container.observeVisibleLibrary) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val sheetState = rememberBottomSheetState(

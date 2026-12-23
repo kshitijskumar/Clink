@@ -1,7 +1,6 @@
 package org.example.clink.feature.group
 
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
@@ -10,8 +9,9 @@ import org.example.clink.core.ui.linkRow
 import org.example.clink.core.ui.linksText
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.DeletedGroupHolder
+import org.example.clink.data.links.Library
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
@@ -21,22 +21,20 @@ import kotlin.time.Instant
 class GroupDetailViewModel(
     private val groupId: String,
     private val store: SavedLinkStore,
-    private val observeGroups: ObserveGroups,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
     private val deletedGroups: DeletedGroupHolder,
     private val clock: Clock,
     private val actions: LinkActions,
 ) : MviViewModel<GroupDetailState, GroupDetailIntent, GroupDetailEffect>(GroupDetailState()) {
-    private var links: List<SavedLink>? = null
-    private var groups: List<LinkGroup>? = null
+    private var library: Library? = null
     private var resumed = false
     private var gone = false
     private var closed = false
 
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (latestLinks, latestGroups) ->
-                links = latestLinks
-                groups = latestGroups
+            observeVisibleLibrary().collect {
+                library = it
                 refresh()
             }
         }
@@ -75,9 +73,8 @@ class GroupDetailViewModel(
     }
 
     private fun refresh(filter: LinkFilter = state.value.filter) {
-        val all = links ?: return
-        val groups = groups ?: return
-        setState { derive(all, groups, filter, clock.now()) }
+        val library = library ?: return
+        setState { derive(library.links, library.groups, filter, clock.now()) }
     }
 
     private fun derive(all: List<SavedLink>, groups: List<LinkGroup>, filter: LinkFilter, now: Instant): GroupDetailState {

@@ -8,7 +8,8 @@ import org.example.clink.core.url.LinkActions
 import org.example.clink.data.db.ClinkDatabase
 import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.SqlDelightGroupStore
 import org.example.clink.data.links.SqlDelightSavedLinkStore
@@ -29,7 +30,8 @@ class AppContainer(
     private val database = ClinkDatabase(driver)
     val savedLinkStore: SavedLinkStore = SqlDelightSavedLinkStore(database, clock, dispatchers.io)
     val groupStore: GroupStore = SqlDelightGroupStore(database, clock, dispatchers.io)
-    val observeGroups = ObserveGroups(groupStore)
+    val privacyLock = PrivacyLock()
+    val observeVisibleLibrary = ObserveVisibleLibrary(savedLinkStore, groupStore, privacyLock)
     val random: Random = Random.Default
-    val deletedGroups = DeletedGroupHolder()
+    val deletedGroups = DeletedGroupHolder(privacyLock)
 }

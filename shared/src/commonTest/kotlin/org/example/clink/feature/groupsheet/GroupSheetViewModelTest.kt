@@ -17,10 +17,9 @@ import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinksOnDelete
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.TestGroups
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.observeGroupsOf
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -29,10 +28,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupSheetViewModelTest {
     private val groupStore = FakeGroupStore()
+    private val lock = PrivacyLock()
     private val seed = 7
 
     @BeforeTest
@@ -42,7 +43,7 @@ class GroupSheetViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.newViewModel(mode: GroupSheetMode = GroupSheetMode.Create): GroupSheetViewModel {
-        val vm = GroupSheetViewModel(mode, observeGroupsOf(groupStore), groupStore, Random(seed))
+        val vm = GroupSheetViewModel(mode, observeVisibleLibraryOf(groups = groupStore, lock = lock), groupStore, Random(seed))
         advanceUntilIdle()
         return vm
     }
@@ -77,7 +78,7 @@ class GroupSheetViewModelTest {
     @Test
     fun defaultColourFollowsTheInjectedRandom() = runTest {
         (1..6).forEach { seed ->
-            val vm = GroupSheetViewModel(GroupSheetMode.Create, observeGroupsOf(groupStore), groupStore, Random(seed))
+            val vm = GroupSheetViewModel(GroupSheetMode.Create, observeVisibleLibraryOf(groups = groupStore), groupStore, Random(seed))
             advanceUntilIdle()
             assertEquals(GroupColour.entries.random(Random(seed)), vm.state.value.draft.colour, "seed $seed")
         }
@@ -258,7 +259,7 @@ class GroupSheetViewModelTest {
     }
 
     private fun TestScope.gatedViewModel(store: GatedGroupStore, mode: GroupSheetMode): GroupSheetViewModel {
-        val vm = GroupSheetViewModel(mode, ObserveGroups(store), store, Random(seed))
+        val vm = GroupSheetViewModel(mode, observeVisibleLibraryOf(groups = store), store, Random(seed))
         advanceUntilIdle()
         return vm
     }
@@ -344,5 +345,42 @@ class GroupSheetViewModelTest {
         advanceUntilIdle()
         assertEquals("You already have a group called books", vm.state.value.error)
         assertFalse(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun hiddenNameCanBeUsedForANewGroupAndARenameWhileLocked() = runTest {
+        groupStore.setPrivate("games", true)
+        for (mode in listOf(GroupSheetMode.Create, GroupSheetMode.Edit("recipes"))) {
+            val vm = newViewModel(mode)
+            type(vm, "games")
+            assertNull(vm.state.value.error)
+            assertTrue(vm.state.value.canSubmit)
+        }
+    }
+
+    @Test
+    fun privateNameIsBlockedWhileUnlockedAndTheErrorGoesOnLocking() = runTest {
+        groupStore.setPrivate("games", true)
+        lock.unlock()
+        val vm = newViewModel()
+        type(vm, "games")
+        assertEquals("You already have a group called Games", vm.state.value.error)
+        assertFalse(vm.state.value.canSubmit)
+        lock.lock()
+        advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun duplicateCanBeRecolouredWithoutRenaming() = runTest {
+        groupStore.groups.value += LinkGroup("twin", "Recipes", GroupColour.Stone)
+        for (name in listOf("Recipes", " recipes ")) {
+            val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+            type(vm, name)
+            send(vm, GroupSheetIntent.ColourPicked(GroupColour.Mint))
+            assertNull(vm.state.value.error)
+            assertTrue(vm.state.value.canSubmit)
+        }
     }
 }

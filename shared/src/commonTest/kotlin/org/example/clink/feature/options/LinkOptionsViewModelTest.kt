@@ -13,7 +13,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.FakeGroupStore
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -21,6 +22,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -56,6 +58,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -84,6 +87,8 @@ class LinkOptionsViewModelTest {
     private val url = "https://example.com/a"
     private val store = FakeSavedLinkStore()
     private val actions = FakeLinkActions()
+    private val groupStore = FakeGroupStore()
+    private val lock = PrivacyLock()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -97,7 +102,7 @@ class LinkOptionsViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): LinkOptionsViewModel {
         store.links.value = links.toList()
-        val vm = LinkOptionsViewModel(url, store, observeGroupsOf(), actions)
+        val vm = LinkOptionsViewModel(url, store, observeVisibleLibraryOf(store), actions)
         advanceUntilIdle()
         return vm
     }
@@ -232,7 +237,7 @@ class LinkOptionsViewModelTest {
     @Test
     fun dismissClosesEvenBeforeLoaded() = runTest {
         store.silent = true
-        val vm = LinkOptionsViewModel(url, store, observeGroupsOf(), actions)
+        val vm = LinkOptionsViewModel(url, store, observeVisibleLibraryOf(store), actions)
         send(vm, LinkOptionsIntent.Dismiss)
         assertEquals(listOf(LinkOptionsEffect.Close), drainEffects(vm))
     }
@@ -240,7 +245,7 @@ class LinkOptionsViewModelTest {
     @Test
     fun otherIntentsAreIgnoredBeforeLoaded() = runTest {
         store.silent = true
-        val vm = LinkOptionsViewModel(url, store, observeGroupsOf(), actions)
+        val vm = LinkOptionsViewModel(url, store, observeVisibleLibraryOf(store), actions)
         send(vm, LinkOptionsIntent.Delete)
         assertEquals(emptyList(), store.deleteCalls)
         assertEquals(emptyList<LinkOptionsEffect>(), drainEffects(vm))
@@ -252,5 +257,28 @@ class LinkOptionsViewModelTest {
         store.links.value = emptyList()
         advanceUntilIdle()
         assertEquals(listOf(LinkOptionsEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun privateLinkIsShownUnlockedAndClosesOnLocking() = runTest {
+        groupStore.setPrivate("recipes", true)
+        lock.unlock()
+        store.links.value = listOf(link())
+        val vm = LinkOptionsViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), actions)
+        advanceUntilIdle()
+        assertEquals("Recipes", vm.state.value.groupName)
+        lock.lock()
+        advanceUntilIdle()
+        assertEquals(listOf<LinkOptionsEffect>(LinkOptionsEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun privateLinkOpenedWhileLockedClosesWithoutShowingIt() = runTest {
+        groupStore.setPrivate("recipes", true)
+        store.links.value = listOf(link())
+        val vm = LinkOptionsViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), actions)
+        advanceUntilIdle()
+        assertEquals(LinkOptionsState(), vm.state.value)
+        assertEquals(listOf<LinkOptionsEffect>(LinkOptionsEffect.Close), drainEffects(vm))
     }
 }

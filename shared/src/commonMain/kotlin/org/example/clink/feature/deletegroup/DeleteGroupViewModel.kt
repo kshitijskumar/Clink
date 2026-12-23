@@ -3,7 +3,6 @@ package org.example.clink.feature.deletegroup
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.clink.core.mvi.MviViewModel
@@ -11,14 +10,12 @@ import org.example.clink.core.ui.linksText
 import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinksOnDelete
-import org.example.clink.data.links.ObserveGroups
-import org.example.clink.data.links.SavedLinkStore
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.byId
 
 class DeleteGroupViewModel(
     private val groupId: String,
-    savedLinkStore: SavedLinkStore,
-    observeGroups: ObserveGroups,
+    observeVisibleLibrary: ObserveVisibleLibrary,
     private val groupStore: GroupStore,
     private val deletedGroups: DeletedGroupHolder,
 ) : MviViewModel<DeleteGroupState, DeleteGroupIntent, DeleteGroupEffect>(DeleteGroupState()) {
@@ -30,14 +27,13 @@ class DeleteGroupViewModel(
 
     init {
         viewModelScope.launch {
-            combine(savedLinkStore.watchAll(), observeGroups()) { links, groups -> links to groups }
-                .collect { (links, groups) ->
-                    val found = groups.byId(groupId) ?: return@collect
-                    val count = links.count { it.groupId == groupId }
-                    groupName = found.name
-                    linkCount = count
-                    setState { stateFor(found.name, count, choice, busy) }
-                }
+            observeVisibleLibrary().collect { library ->
+                val found = library.groups.byId(groupId) ?: return@collect
+                val count = library.links.count { it.groupId == groupId }
+                groupName = found.name
+                linkCount = count
+                setState { stateFor(found.name, count, choice, busy) }
+            }
         }
     }
 

@@ -1,14 +1,13 @@
 package org.example.clink.feature.move
 
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.INBOX_NAME
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.movedMessage
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
@@ -16,7 +15,7 @@ import org.example.clink.data.links.byId
 class GroupPickerViewModel(
     private val url: String,
     private val store: SavedLinkStore,
-    private val observeGroups: ObserveGroups,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
 ) : MviViewModel<GroupPickerState, GroupPickerIntent, GroupPickerEffect>(GroupPickerState()) {
     private var closing = false
     private var all: List<SavedLink> = emptyList()
@@ -26,8 +25,8 @@ class GroupPickerViewModel(
 
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (links, liveGroups) ->
-                val link = links.firstOrNull { it.url == url }
+            observeVisibleLibrary().collect { library ->
+                val link = library.links.firstOrNull { it.url == url }
                 if (link == null) {
                     if (!closing) {
                         closing = true
@@ -37,10 +36,12 @@ class GroupPickerViewModel(
                 }
                 if (closing) return@collect
                 val first = !state.value.loaded
-                all = links
-                groups = liveGroups
+                all = library.links
+                groups = library.groups
                 current = link.groupId?.takeIf { groups.byId(it) != null }
                 if (first) selected = current
+                // A picked group that is gone or hidden falls back to the current one; Inbox stays picked.
+                selected?.let { if (groups.byId(it) == null) selected = current }
                 publish(link.title)
             }
         }

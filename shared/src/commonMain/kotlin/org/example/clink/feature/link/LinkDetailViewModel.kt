@@ -2,8 +2,9 @@ package org.example.clink.feature.link
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.mvi.MviViewModel
@@ -14,25 +15,33 @@ import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.savedDate
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
 
 class LinkDetailViewModel(
     private val url: String,
     private val store: SavedLinkStore,
-    private val observeGroups: ObserveGroups,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
     private val timeZone: TimeZone,
     private val actions: LinkActions,
 ) : MviViewModel<LinkDetailState, LinkDetailIntent, LinkDetailEffect>(LinkDetailState(url = url)) {
     private var baseline: String? = null
     private var resumed = false
     private var deleting = false
+    private val noteSaves = Mutex()
 
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (all, groups) ->
-                val link = all.firstOrNull { it.url == url }
+            observeVisibleLibrary().collect { library ->
+                if (library.hidesLink(url)) {
+                    // Blank the page before the write, and don't close: the history is replaced as a whole.
+                    val shown = state.value
+                    setState { LinkDetailState(url = url) }
+                    saveNoteIfChanged(shown)
+                    return@collect
+                }
+                val link = library.links.firstOrNull { it.url == url }
                 if (link == null) {
                     if (!deleting) sendEffect(LinkDetailEffect.Close)
                     return@collect
@@ -44,7 +53,7 @@ class LinkDetailViewModel(
                         loaded = true,
                         letter = letterOf(link.domain),
                         title = link.title,
-                        groupName = link.groupId?.let { groups.byId(it) }?.name ?: INBOX_NAME,
+                        groupName = link.groupId?.let { library.groups.byId(it) }?.name ?: INBOX_NAME,
                         sourceApp = link.senderApp,
                         read = link.isRead,
                         savedText = "${savedDate(link.savedAt, timeZone)} · ${if (link.isRead) "Read" else "Unread"}",
@@ -77,17 +86,22 @@ class LinkDetailViewModel(
             LinkDetailIntent.Resumed -> resumed = true
             LinkDetailIntent.ScreenLeft -> {
                 resumed = false
-                saveNoteIfChanged()
+                saveNoteIfChanged(state.value)
             }
         }
     }
 
-    private suspend fun saveNoteIfChanged() {
-        if (!state.value.loaded) return
-        val draft = normalised(state.value.note)
-        if (draft == baseline) return
-        withContext(NonCancellable) { store.setNote(url, state.value.note) }
-        baseline = draft
+    private suspend fun saveNoteIfChanged(from: LinkDetailState) {
+        if (!from.loaded) return
+        val draft = normalised(from.note)
+        // Saves run one at a time, and a waiting one outlives the view model.
+        withContext(NonCancellable) {
+            noteSaves.withLock {
+                if (draft == baseline) return@withLock
+                store.setNote(url, from.note)
+                baseline = draft
+            }
+        }
     }
 
     private fun normalised(note: String): String? = note.takeIf { it.isNotBlank() }

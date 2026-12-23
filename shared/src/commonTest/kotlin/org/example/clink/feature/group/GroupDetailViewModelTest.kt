@@ -18,7 +18,7 @@ import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.GroupColour
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -32,6 +32,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -67,6 +68,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -102,7 +104,8 @@ class GroupDetailViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private val deletedGroups = DeletedGroupHolder()
+    private val lock = PrivacyLock()
+    private val deletedGroups = DeletedGroupHolder(lock)
 
     private fun deletedOf(id: String) = DeletedGroup(
         LinkGroup(id, id, GroupColour.Blue), Instant.fromEpochMilliseconds(0), LinksOnDelete.MoveToInbox, emptyList(),
@@ -129,7 +132,7 @@ class GroupDetailViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
         store.links.value = links.toList()
-        val vm = GroupDetailViewModel(groupId, store, observeGroupsOf(groupStore), deletedGroups, clock, actions)
+        val vm = GroupDetailViewModel(groupId, store, observeVisibleLibraryOf(store, groupStore, lock), deletedGroups, clock, actions)
         advanceUntilIdle()
         return vm
     }
@@ -170,9 +173,10 @@ class GroupDetailViewModelTest {
 
     @Test
     fun headerIsNullBeforeFirstEmission() = runTest {
-        val vm = GroupDetailViewModel("recipes", object : SavedLinkStore by store {
+        val silent = object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = kotlinx.coroutines.flow.emptyFlow()
-        }, observeGroupsOf(), deletedGroups, clock, actions)
+        }
+        val vm = GroupDetailViewModel("recipes", silent, observeVisibleLibraryOf(silent), deletedGroups, clock, actions)
         advanceUntilIdle()
         assertNull(vm.state.value.header)
     }
@@ -458,5 +462,26 @@ class GroupDetailViewModelTest {
         assertEquals(listOf("b"), vm.state.value.rows.map { it.url })
         assertEquals(1, vm.state.value.header!!.linkCount)
         assertEquals(0, vm.state.value.header!!.unreadCount)
+    }
+
+    @Test
+    fun privateGroupIsShownUnlockedAndGoneAfterLocking() = runTest {
+        groupStore.setPrivate("recipes", true)
+        lock.unlock()
+        val vm = newViewModel(link("a"))
+        assertEquals("Recipes", vm.state.value.header?.name)
+        assertEquals(listOf("a"), vm.state.value.rows.map { it.url })
+        lock.lock()
+        advanceUntilIdle()
+        assertNull(vm.state.value.header)
+        assertEquals(emptyList(), vm.state.value.rows)
+    }
+
+    @Test
+    fun privateGroupOpenedWhileLockedShowsNothing() = runTest {
+        groupStore.setPrivate("recipes", true)
+        val vm = newViewModel(link("a"))
+        assertNull(vm.state.value.header)
+        assertEquals(emptyList(), vm.state.value.rows)
     }
 }
