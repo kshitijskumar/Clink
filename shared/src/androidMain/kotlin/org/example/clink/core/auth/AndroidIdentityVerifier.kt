@@ -74,7 +74,9 @@ class AndroidIdentityVerifier internal constructor(
                 if (inFlight === session) inFlight = null
                 session.deferred.complete(false)
                 pendingCancel = session
-                session.handle?.cancel()
+                val handle = session.handle
+                session.handle = null
+                handle?.cancel()
             }
         }
     }
@@ -117,7 +119,9 @@ class AndroidIdentityVerifier internal constructor(
             finish(session, false, hadPrompt = false)
             return null
         }
-        session.handle = handle
+        if (!session.deferred.isCompleted) {
+            session.handle = handle
+        }
         return session
     }
 
@@ -132,6 +136,7 @@ class AndroidIdentityVerifier internal constructor(
     private fun finish(session: InFlightSession, result: Boolean, hadPrompt: Boolean) {
         if (inFlight === session) inFlight = null
         if (pendingCancel === session) pendingCancel = null
+        session.handle = null
         if (hadPrompt) needsPostBeforeNextPrompt = true
         session.settled.complete(Unit)
         session.deferred.complete(result)
