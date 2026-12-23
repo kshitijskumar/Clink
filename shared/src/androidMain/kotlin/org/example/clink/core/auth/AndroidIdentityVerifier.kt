@@ -38,7 +38,6 @@ class AndroidIdentityVerifier internal constructor(
     private val driver: AndroidIdentityDriver,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val postDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    private val cancelSettleTimeoutMs: Long = DEFAULT_CANCEL_SETTLE_TIMEOUT_MS,
 ) : IdentityVerifier {
 
     constructor(
@@ -87,7 +86,7 @@ class AndroidIdentityVerifier internal constructor(
             inFlight?.let { return it }
             val cancelling = pendingCancel
             if (cancelling != null) {
-                withTimeoutOrNull(cancelSettleTimeoutMs) {
+                withTimeoutOrNull(DEFAULT_CANCEL_SETTLE_TIMEOUT_MS) {
                     cancelling.settled.await()
                 }
                 if (pendingCancel === cancelling) pendingCancel = null
