@@ -6,8 +6,7 @@ interface IdentityVerifier {
 
     /**
      * Asks the phone to confirm its owner. True only on OS-reported success.
-     * Call from a UI-bound scope (e.g. `viewModelScope`), as the host-destroy guard does not follow
-     * a recreated activity.
+     * Call from a scope that is cancelled when the UI goes away; otherwise the call may never return.
      */
     suspend fun confirm(): Boolean
 

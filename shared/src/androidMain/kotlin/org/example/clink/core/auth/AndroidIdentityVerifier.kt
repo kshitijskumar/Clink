@@ -63,6 +63,8 @@ class AndroidIdentityVerifier internal constructor(
         driver.isDeviceSecure()
     }
 
+    // Host destruction is observed on the activity that started the prompt and does not follow
+    // an activity recreated on a configuration change.
     override suspend fun confirm(): Boolean = withContext(mainDispatcher) {
         val session = acquireSession() ?: return@withContext false
         session.waiters++
