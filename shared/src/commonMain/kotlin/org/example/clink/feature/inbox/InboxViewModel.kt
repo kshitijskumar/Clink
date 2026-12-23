@@ -1,15 +1,15 @@
 package org.example.clink.feature.inbox
 
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.linkRow
 import org.example.clink.core.ui.movedMessage
 import org.example.clink.core.url.LinkActions
+import org.example.clink.data.links.Library
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
@@ -17,20 +17,18 @@ import kotlin.time.Clock
 
 class InboxViewModel(
     private val store: SavedLinkStore,
-    private val observeGroups: ObserveGroups,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
     private val clock: Clock,
     private val actions: LinkActions,
 ) : MviViewModel<InboxState, InboxIntent, InboxEffect>(InboxState()) {
-    private var links: List<SavedLink>? = null
-    private var groups: List<LinkGroup>? = null
+    private var library: Library? = null
     private var resumed = false
     private val filing = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (latestLinks, latestGroups) ->
-                links = latestLinks
-                groups = latestGroups
+            observeVisibleLibrary().collect {
+                library = it
                 refresh()
             }
         }
@@ -62,8 +60,9 @@ class InboxViewModel(
     }
 
     private fun refresh() {
-        val all = links ?: return
-        val groups = groups ?: return
+        val library = library ?: return
+        val all = library.links
+        val groups = library.groups
         val now = clock.now()
         val (grouped, unsorted) = all.partition { l -> l.groupId?.let(groups::byId) != null }
         val inbox = unsorted.sortedByDescending { it.savedAt }

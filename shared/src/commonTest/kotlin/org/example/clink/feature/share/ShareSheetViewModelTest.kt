@@ -4,7 +4,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -14,8 +15,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupColour
+import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -26,6 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private data class SaveCall(
     val url: String,
@@ -34,6 +37,7 @@ private data class SaveCall(
     val senderApp: String?,
     val groupId: String?,
     val note: String?,
+    val privateAsNew: Boolean = true,
 )
 
 private class FakeSavedLinkStore : SavedLinkStore {
@@ -44,7 +48,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
     var saveGate: CompletableDeferred<Unit>? = null
     var findGate: CompletableDeferred<Unit>? = null
 
-    override fun watchAll(): Flow<List<SavedLink>> = emptyFlow()
+    override fun watchAll(): Flow<List<SavedLink>> = flowOf(emptyList())
 
     override suspend fun setRead(url: String, read: Boolean) = error("not used")
 
@@ -67,8 +71,9 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) {
-        saveCalls += SaveCall(url, title, domain, senderApp, groupId, note)
+        saveCalls += SaveCall(url, title, domain, senderApp, groupId, note, privateAsNew)
         saveGate?.await()
         if (failOnSave) throw IllegalStateException("save failed")
     }
@@ -82,6 +87,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
 class ShareSheetViewModelTest {
     private val store = FakeSavedLinkStore()
     private val groupStore = FakeGroupStore()
+    private val lock = PrivacyLock()
 
     @BeforeTest
     fun setUp() {
@@ -97,7 +103,7 @@ class ShareSheetViewModelTest {
         text: String? = "https://example.com/page",
         subject: String? = null,
         sender: String? = null,
-    ) = ShareSheetViewModel(SharedContent(text, subject, sender), store, observeGroupsOf(groupStore))
+    ) = ShareSheetViewModel(SharedContent(text, subject, sender), store, observeVisibleLibraryOf(store, groupStore, lock))
 
     private fun TestScope.effectsOf(vm: ShareSheetViewModel): List<ShareSheetEffect> {
         advanceUntilIdle()
@@ -221,6 +227,7 @@ class ShareSheetViewModelTest {
     @Test
     fun saveToGroupPassesGroupAndNote() = runTest {
         val vm = viewModel()
+        advanceUntilIdle()
         vm.onIntent(ShareSheetIntent.SelectGroup("recipes"))
         vm.onIntent(ShareSheetIntent.NoteChanged("n"))
         vm.onIntent(ShareSheetIntent.SaveToGroup)
@@ -353,5 +360,108 @@ class ShareSheetViewModelTest {
         advanceUntilIdle()
         assertEquals(emptyList<LinkGroup>(), vm.state.value.groups)
         assertFalse(vm.state.value.canSaveToGroup)
+    }
+
+    private val pageUrl = "https://example.com/page"
+
+    private suspend fun savedInPrivateRecipes() {
+        groupStore.setPrivate("recipes", true)
+        store.put(pageUrl, "recipes")
+    }
+
+    private fun TestScope.saveToInbox(vm: ShareSheetViewModel): SaveCall {
+        vm.onIntent(ShareSheetIntent.SaveToInbox)
+        advanceUntilIdle()
+        return store.saveCalls.single()
+    }
+
+    @Test
+    fun privateLinkLooksNewWhileLocked() = runTest {
+        savedInPrivateRecipes()
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertNull(vm.state.value.alreadySavedIn)
+        assertNull(vm.state.value.selectedGroupId)
+        assertEquals(listOf("dev-reads", "games"), vm.state.value.groups.map { it.id })
+        assertTrue(saveToInbox(vm).privateAsNew)
+    }
+
+    @Test
+    fun privateLinkIsRecognisedWhileUnlocked() = runTest {
+        savedInPrivateRecipes()
+        lock.unlock()
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals("Recipes", vm.state.value.alreadySavedIn)
+        assertEquals("recipes", vm.state.value.selectedGroupId)
+        assertFalse(saveToInbox(vm).privateAsNew)
+    }
+
+    @Test
+    fun lockingWhileOpenDropsTheMessageAndSelectionAndKeepsTheNote() = runTest {
+        savedInPrivateRecipes()
+        lock.unlock()
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onIntent(ShareSheetIntent.NoteChanged("typed"))
+        advanceUntilIdle()
+        lock.lock()
+        advanceUntilIdle()
+        assertNull(vm.state.value.alreadySavedIn)
+        assertNull(vm.state.value.selectedGroupId)
+        assertEquals("typed", vm.state.value.note)
+        assertTrue(saveToInbox(vm).privateAsNew)
+    }
+
+    @Test
+    fun lockingDropsAHandPickedPrivateGroup() = runTest {
+        groupStore.setPrivate("games", true)
+        lock.unlock()
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onIntent(ShareSheetIntent.SelectGroup("games"))
+        advanceUntilIdle()
+        lock.lock()
+        advanceUntilIdle()
+        assertNull(vm.state.value.selectedGroupId)
+        assertFalse(vm.state.value.canSaveToGroup)
+    }
+
+    @Test
+    fun lookupFinishingAfterTheLibraryStillHidesAPrivateLink() = runTest {
+        savedInPrivateRecipes()
+        store.findGate = CompletableDeferred()
+        val vm = viewModel()
+        advanceUntilIdle()
+        store.findGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertNull(vm.state.value.alreadySavedIn)
+        assertNull(vm.state.value.selectedGroupId)
+    }
+
+    @Test
+    fun lookupFinishingBeforeTheLibraryIsStillShown() = runTest {
+        store.put(pageUrl, "recipes")
+        val groups = MutableSharedFlow<List<LinkGroup>>(replay = 1)
+        val late = object : GroupStore by groupStore {
+            override fun watchAll() = groups
+        }
+        val vm = ShareSheetViewModel(
+            SharedContent(pageUrl, null, null), store, observeVisibleLibraryOf(store, late, lock),
+        )
+        advanceUntilIdle()
+        assertNull(vm.state.value.alreadySavedIn)
+        groups.emit(groupStore.groups.value)
+        advanceUntilIdle()
+        assertEquals("Recipes", vm.state.value.alreadySavedIn)
+        assertEquals("recipes", vm.state.value.selectedGroupId)
+    }
+
+    @Test
+    fun failedLookupStillSavesAsNewWhileLocked() = runTest {
+        store.failOnFind = true
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertTrue(saveToInbox(vm).privateAsNew)
     }
 }

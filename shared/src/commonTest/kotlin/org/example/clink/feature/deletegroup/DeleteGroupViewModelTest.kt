@@ -21,11 +21,10 @@ import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.TestGroups
-import org.example.clink.data.links.observeGroupsOf
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -34,6 +33,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class LinksOnlyStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -45,6 +45,7 @@ private class LinksOnlyStore : SavedLinkStore {
     override suspend fun setNote(url: String, note: String?) = error("not used")
     override suspend fun save(
         url: String, title: String, domain: String, senderApp: String?, groupId: String?, note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -52,7 +53,8 @@ private class LinksOnlyStore : SavedLinkStore {
 class DeleteGroupViewModelTest {
     private val groupStore = FakeGroupStore()
     private val links = LinksOnlyStore()
-    private val holder = DeletedGroupHolder()
+    private val lock = PrivacyLock()
+    private val holder = DeletedGroupHolder(lock)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -69,7 +71,7 @@ class DeleteGroupViewModelTest {
         groupId: String = "recipes",
     ): DeleteGroupViewModel {
         links.links.value = List(count) { link("u$it") } + link("other", "games")
-        val vm = DeleteGroupViewModel(groupId, links, observeGroupsOf(groupStore), store, holder)
+        val vm = DeleteGroupViewModel(groupId, observeVisibleLibraryOf(links, groupStore, lock), store, holder)
         advanceUntilIdle()
         return vm
     }
@@ -208,7 +210,7 @@ class DeleteGroupViewModelTest {
         val silent = object : GroupStore by groupStore {
             override fun watchAll(): Flow<List<LinkGroup>> = emptyFlow()
         }
-        val vm = DeleteGroupViewModel("recipes", links, ObserveGroups(silent), groupStore, holder)
+        val vm = DeleteGroupViewModel("recipes", observeVisibleLibraryOf(links, silent, lock), groupStore, holder)
         send(vm, DeleteGroupIntent.Confirm)
         assertFalse(vm.state.value.loaded)
         assertEquals(emptyList(), groupStore.deleteCalls)
@@ -299,5 +301,20 @@ class DeleteGroupViewModelTest {
         send(vm, DeleteGroupIntent.Confirm)
         assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
         assertEquals("Delete “Recipes”?", vm.state.value.title)
+    }
+
+    @Test
+    fun privateDeleteFinishingAfterLockingLeavesNothingToUndo() = runTest {
+        groupStore.setPrivate("recipes", true)
+        lock.unlock()
+        val gated = GatedStore(groupStore)
+        val vm = newViewModel(store = gated)
+        vm.onIntent(DeleteGroupIntent.Confirm)
+        advanceUntilIdle()
+        lock.lock()
+        gated.gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, groupStore.deleteCalls.size)
+        assertNull(holder.pending.value)
     }
 }

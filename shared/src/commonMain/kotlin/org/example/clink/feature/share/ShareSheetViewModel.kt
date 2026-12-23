@@ -2,19 +2,21 @@ package org.example.clink.feature.share
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.example.clink.core.mvi.MviViewModel
+import org.example.clink.core.ui.INBOX_NAME
 import org.example.clink.core.url.domainOf
 import org.example.clink.core.url.firstUrlIn
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.Library
+import org.example.clink.data.links.ObserveVisibleLibrary
+import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
 
 class ShareSheetViewModel(
     content: SharedContent,
     private val store: SavedLinkStore,
-    private val observeGroups: ObserveGroups,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
 ) : MviViewModel<ShareSheetState, ShareSheetIntent, ShareSheetEffect>(
     ShareSheetState(
         link = content.toLinkPreview(),
@@ -22,8 +24,16 @@ class ShareSheetViewModel(
         groups = emptyList(),
     ),
 ) {
+    private var library: Library? = null
+    private var existing: SavedLink? = null
+
     init {
-        viewModelScope.launch { observeGroups().collect { setState { copy(groups = it) } } }
+        viewModelScope.launch {
+            observeVisibleLibrary().collect {
+                library = it
+                refresh()
+            }
+        }
         state.value.link?.let { viewModelScope.launch { lookUpExisting(it.url) } }
     }
 
@@ -38,19 +48,26 @@ class ShareSheetViewModel(
     }
 
     private suspend fun lookUpExisting(url: String) {
-        val saved = try {
+        existing = try {
             store.findByUrl(url)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         }
-        saved ?: return
-        val group = saved.groupId?.let(observeGroups().first()::byId)
+        refresh()
+    }
+
+    private fun refresh() {
+        val library = library ?: return
+        val saved = existing
+        val hidden = library.hidesGroup(saved?.groupId)
+        val group = saved?.groupId?.let(library.groups::byId)
         setState {
             copy(
-                alreadySavedIn = group?.name ?: "Inbox",
-                selectedGroupId = selectedGroupId ?: group?.id,
+                groups = library.groups,
+                alreadySavedIn = if (saved == null || hidden) null else group?.name ?: INBOX_NAME,
+                selectedGroupId = selectedGroupId?.takeUnless(library::hidesGroup) ?: group?.id,
             )
         }
     }
@@ -61,7 +78,10 @@ class ShareSheetViewModel(
         if (s.isSaving) return
         setState { copy(isSaving = true, saveError = false) }
         try {
-            store.save(link.url, link.title, link.domain, s.senderAppName, groupId, s.note)
+            store.save(
+                link.url, link.title, link.domain, s.senderAppName, groupId, s.note,
+                privateAsNew = library?.locked ?: true,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

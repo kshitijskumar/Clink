@@ -25,7 +25,7 @@ internal fun LinkSheetHost(
         null -> Unit
         is LinkSheet.Options -> LinkOptionsSheet(
             viewModel = rememberSheetViewModel(sheet) {
-                LinkOptionsViewModel(sheet.url, container.savedLinkStore, container.observeGroups, container.linkActions)
+                LinkOptionsViewModel(sheet.url, container.savedLinkStore, container.observeVisibleLibrary, container.linkActions)
             },
             onClose = { onSheetChange(null) },
             onMove = { onSheetChange(LinkSheet.Picker(sheet.url)) },
@@ -37,7 +37,7 @@ internal fun LinkSheetHost(
         )
         is LinkSheet.Picker -> GroupPickerSheet(
             viewModel = rememberSheetViewModel(sheet) {
-                GroupPickerViewModel(sheet.url, container.savedLinkStore, container.observeGroups)
+                GroupPickerViewModel(sheet.url, container.savedLinkStore, container.observeVisibleLibrary)
             },
             onClose = { onSheetChange(null) },
             showMessage = showMessage,

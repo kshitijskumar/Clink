@@ -8,7 +8,7 @@ import org.example.clink.core.ui.groupMark
 import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.byId
 import kotlin.random.Random
 
@@ -16,7 +16,7 @@ private const val MAX_NAME_LENGTH = 40
 
 class GroupSheetViewModel(
     private val mode: GroupSheetMode,
-    observeGroups: ObserveGroups,
+    observeVisibleLibrary: ObserveVisibleLibrary,
     private val store: GroupStore,
     random: Random,
 ) : MviViewModel<GroupSheetState, GroupSheetIntent, GroupSheetEffect>(
@@ -46,7 +46,8 @@ class GroupSheetViewModel(
 
     init {
         viewModelScope.launch {
-            observeGroups().collect { list ->
+            observeVisibleLibrary().collect { library ->
+                val list = library.groups
                 groups = list
                 if (!loaded) {
                     if (editingId != null) {
@@ -115,7 +116,7 @@ class GroupSheetViewModel(
         val current = draft
         val isLoaded = loaded
         val isSubmitting = submitting
-        val clash = current.clashIn(groups, editingId)
+        val clash = current.clashIn(groups, original, editingId)
         val changed = when (mode) {
             GroupSheetMode.Create -> true
             is GroupSheetMode.Edit -> current.normalised() != original

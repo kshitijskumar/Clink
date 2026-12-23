@@ -11,8 +11,11 @@ data class GroupDraft(val name: String, val colour: GroupColour) {
     val trimmedName: String get() = name.trim()
     val isBlank: Boolean get() = trimmedName.isEmpty()
 
-    fun clashIn(groups: List<LinkGroup>, exceptId: String?): LinkGroup? =
-        groups.firstOrNull { it.id != exceptId && it.name.equals(trimmedName, ignoreCase = true) }
+    /** A name that is still [original]'s, ignoring case, never clashes. */
+    fun clashIn(groups: List<LinkGroup>, original: GroupDraft?, exceptId: String?): LinkGroup? {
+        if (original != null && original.trimmedName.equals(trimmedName, ignoreCase = true)) return null
+        return groups.firstOrNull { it.id != exceptId && it.name.equals(trimmedName, ignoreCase = true) }
+    }
 
     fun normalised(): GroupDraft = copy(name = trimmedName)
 

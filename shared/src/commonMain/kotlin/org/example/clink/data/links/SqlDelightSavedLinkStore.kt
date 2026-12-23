@@ -18,6 +18,7 @@ class SqlDelightSavedLinkStore(
 ) : SavedLinkStore {
 
     private val queries = database.savedLinkQueries
+    private val groupQueries = database.groupQueries
 
     override suspend fun findByUrl(url: String): SavedLink? = withContext(io) {
         queries.selectByUrl(url).executeAsOneOrNull()?.toSavedLink()
@@ -49,11 +50,16 @@ class SqlDelightSavedLinkStore(
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = withContext(io) {
         val storedNote = note?.takeIf { it.isNotBlank() }
         val savedAt = clock.now().toEpochMilliseconds()
         queries.transaction {
-            if (queries.selectByUrl(url).executeAsOneOrNull() == null) {
+            val old = queries.selectByUrl(url).executeAsOneOrNull()
+            val replace = privateAsNew &&
+                old?.groupId?.let { groupQueries.selectById(it).executeAsOneOrNull() }?.isPrivate == true
+            if (replace) queries.deleteByUrl(url)
+            if (old == null || replace) {
                 queries.insert(
                     url = url,
                     title = title,

@@ -13,8 +13,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.core.url.LinkActions
+import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupColour
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -28,6 +29,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -63,6 +65,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -90,6 +93,8 @@ class InboxViewModelTest {
     private val clock = MutableClock(now)
     private val store = FakeSavedLinkStore()
     private val actions = FakeLinkActions()
+    private val groupStore = FakeGroupStore()
+    private val lock = PrivacyLock()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -110,7 +115,7 @@ class InboxViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink, resumed: Boolean = true): InboxViewModel {
         store.links.value = links.toList()
-        val vm = InboxViewModel(store, observeGroupsOf(), clock, actions)
+        val vm = InboxViewModel(store, observeVisibleLibraryOf(store), clock, actions)
         advanceUntilIdle()
         if (resumed) send(vm, InboxIntent.Resumed)
         return vm
@@ -166,9 +171,10 @@ class InboxViewModelTest {
 
     @Test
     fun emptyInboxAndBeforeFirstEmission() = runTest {
-        val silent = InboxViewModel(object : SavedLinkStore by store {
+        val silentStore = object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = emptyFlow()
-        }, observeGroupsOf(), clock, actions)
+        }
+        val silent = InboxViewModel(silentStore, observeVisibleLibraryOf(silentStore), clock, actions)
         advanceUntilIdle()
         assertFalse(silent.state.value.empty)
         assertEquals("", silent.state.value.countText)
@@ -339,5 +345,40 @@ class InboxViewModelTest {
         store.links.value = store.links.value.map { if (it.url == "a") it.copy(groupId = "recipes") else it }
         advanceUntilIdle()
         assertEquals("recipes", vm.suggestionFor("b")?.groupId)
+    }
+
+    private suspend fun TestScope.privateRecipes(): InboxViewModel {
+        groupStore.setPrivate("recipes", true)
+        store.links.value = listOf(link("a", domain = "site.com"), link("p", groupId = "recipes", domain = "site.com"))
+        val vm = InboxViewModel(store, observeVisibleLibraryOf(store, groupStore, lock), clock, actions)
+        advanceUntilIdle()
+        send(vm, InboxIntent.Resumed)
+        return vm
+    }
+
+    @Test
+    fun lockedInboxNeitherListsNorSuggestsPrivateContent() = runTest {
+        val vm = privateRecipes()
+        assertEquals(listOf("a"), vm.state.value.rows.map { it.link.url })
+        assertEquals("1 link without a group", vm.state.value.countText)
+        assertNull(vm.suggestionFor("a"))
+    }
+
+    @Test
+    fun unlockedInboxSuggestsAPrivateGroup() = runTest {
+        lock.unlock()
+        val vm = privateRecipes()
+        assertEquals("recipes", vm.suggestionFor("a")?.groupId)
+    }
+
+    @Test
+    fun lockingWhileInboxIsOpenRemovesTheSuggestionAndKeepsPrivateLinksOut() = runTest {
+        lock.unlock()
+        val vm = privateRecipes()
+        lock.lock()
+        advanceUntilIdle()
+        assertEquals(listOf("a"), vm.state.value.rows.map { it.link.url })
+        assertEquals("1 link without a group", vm.state.value.countText)
+        assertNull(vm.suggestionFor("a"))
     }
 }
