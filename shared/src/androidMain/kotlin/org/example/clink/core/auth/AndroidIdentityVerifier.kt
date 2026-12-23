@@ -73,7 +73,7 @@ class AndroidIdentityVerifier internal constructor(
         } finally {
             session.waiters--
             if (session.waiters == 0 && !session.deferred.isCompleted) {
-                if (inFlight === session) inFlight = null
+                inFlight = null
                 session.deferred.complete(false)
                 pendingCancel = session
                 val handle = session.handle
