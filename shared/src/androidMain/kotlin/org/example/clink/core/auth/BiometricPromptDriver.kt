@@ -20,24 +20,19 @@ internal class HostDestroyGuard(
 ) {
     private var removeObserver: (() -> Unit)? = removeObserver
     private var onHostDestroyed: (() -> Unit)? = onHostDestroyed
-    private var detached = false
 
     fun detach() {
-        if (!detached) {
-            detached = true
-            val remove = removeObserver
-            removeObserver = null
-            onHostDestroyed = null
-            remove?.invoke()
-        }
+        val remove = removeObserver ?: return
+        removeObserver = null
+        onHostDestroyed = null
+        remove()
     }
 
     fun onDestroy(isChangingConfigurations: Boolean) {
-        if (detached) return
-        val notify = onHostDestroyed
+        val notify = onHostDestroyed ?: return
         detach()
         if (!isChangingConfigurations) {
-            notify?.invoke()
+            notify()
         }
     }
 }
