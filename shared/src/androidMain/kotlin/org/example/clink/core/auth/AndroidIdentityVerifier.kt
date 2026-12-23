@@ -90,7 +90,7 @@ class AndroidIdentityVerifier internal constructor(
             inFlight?.let { return it }
             val cancelling = pendingCancel
             if (cancelling != null) {
-                withTimeoutOrNull(DEFAULT_CANCEL_SETTLE_TIMEOUT_MS) {
+                withTimeoutOrNull(CANCEL_SETTLE_TIMEOUT_MS) {
                     cancelling.settled.await()
                 }
                 if (pendingCancel === cancelling) pendingCancel = null
@@ -147,7 +147,7 @@ class AndroidIdentityVerifier internal constructor(
     internal companion object {
         const val PROMPT_TITLE = "Confirm it's you"
         const val PROMPT_SUBTITLE = "Use your fingerprint, face or screen lock"
-        const val DEFAULT_CANCEL_SETTLE_TIMEOUT_MS = 500L
+        const val CANCEL_SETTLE_TIMEOUT_MS = 500L
         const val ALLOWED_AUTHENTICATORS =
             BiometricManager.Authenticators.BIOMETRIC_WEAK or
                 BiometricManager.Authenticators.DEVICE_CREDENTIAL

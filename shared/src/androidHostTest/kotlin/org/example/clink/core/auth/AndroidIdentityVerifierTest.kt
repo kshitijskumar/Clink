@@ -247,7 +247,7 @@ class AndroidIdentityVerifierTest {
         val second = asyncMain { verifier.confirm() }
         assertEquals(1, driver.showPromptCount)
 
-        advanceTimeBy(AndroidIdentityVerifier.DEFAULT_CANCEL_SETTLE_TIMEOUT_MS)
+        advanceTimeBy(AndroidIdentityVerifier.CANCEL_SETTLE_TIMEOUT_MS)
         runCurrent()
         assertEquals(2, driver.showPromptCount)
 
