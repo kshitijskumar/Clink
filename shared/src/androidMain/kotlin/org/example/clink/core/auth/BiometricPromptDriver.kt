@@ -51,7 +51,7 @@ internal class BiometricPromptDriver(
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onEvent(PromptEvent.Error(errorCode))
+                onEvent(PromptEvent.Error)
             }
         }
 

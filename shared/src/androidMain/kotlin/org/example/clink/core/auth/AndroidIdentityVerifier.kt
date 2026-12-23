@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 internal sealed interface PromptEvent {
     data object Succeeded : PromptEvent
     data object FailedAttempt : PromptEvent
-    data class Error(val code: Int) : PromptEvent
+    data object Error : PromptEvent
 }
 
 internal fun interface PromptCancelHandle {
@@ -98,7 +98,7 @@ class AndroidIdentityVerifier internal constructor(
         when (event) {
             PromptEvent.Succeeded -> finish(session, true)
             PromptEvent.FailedAttempt -> Unit
-            is PromptEvent.Error -> finish(session, false)
+            PromptEvent.Error -> finish(session, false)
         }
     }
 

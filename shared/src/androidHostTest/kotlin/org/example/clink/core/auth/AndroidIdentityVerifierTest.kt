@@ -1,7 +1,6 @@
 package org.example.clink.core.auth
 
 import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -113,31 +112,17 @@ class AndroidIdentityVerifierTest {
     }
 
     @Test
-    fun confirmReturnsFalseOnEveryErrorCode() = runTest {
+    fun confirmReturnsFalseOnError() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val errorCodes = listOf(
-            BiometricPrompt.ERROR_USER_CANCELED,
-            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-            BiometricPrompt.ERROR_CANCELED,
-            BiometricPrompt.ERROR_TIMEOUT,
-            BiometricPrompt.ERROR_LOCKOUT,
-            BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
-            BiometricPrompt.ERROR_HW_UNAVAILABLE,
-            BiometricPrompt.ERROR_UNABLE_TO_PROCESS,
-            999,
-        )
+        val driver = FakeAndroidIdentityDriver()
+        val verifier = AndroidIdentityVerifier(driver, dispatcher)
 
-        for (code in errorCodes) {
-            val driver = FakeAndroidIdentityDriver()
-            val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val result = async { verifier.confirm() }
+        runCurrent()
+        driver.emit(PromptEvent.Error)
+        runCurrent()
 
-            val result = async { verifier.confirm() }
-            runCurrent()
-            driver.emit(PromptEvent.Error(code))
-            runCurrent()
-
-            assertFalse(result.await(), "Expected false for error code $code")
-        }
+        assertFalse(result.await())
     }
 
     @Test
@@ -171,7 +156,7 @@ class AndroidIdentityVerifierTest {
         runCurrent()
         assertFalse(result.isCompleted)
 
-        driver.emit(PromptEvent.Error(BiometricPrompt.ERROR_LOCKOUT))
+        driver.emit(PromptEvent.Error)
         runCurrent()
         assertFalse(result.await())
     }
@@ -207,7 +192,7 @@ class AndroidIdentityVerifierTest {
 
         assertEquals(1, driver.showPromptCount)
 
-        driver.emit(PromptEvent.Error(BiometricPrompt.ERROR_USER_CANCELED))
+        driver.emit(PromptEvent.Error)
         runCurrent()
 
         assertFalse(first.await())
@@ -274,7 +259,7 @@ class AndroidIdentityVerifierTest {
         val second = async { verifier.confirm() }
         runCurrent()
         assertEquals(2, driver.showPromptCount)
-        driver.emit(PromptEvent.Error(BiometricPrompt.ERROR_USER_CANCELED))
+        driver.emit(PromptEvent.Error)
         runCurrent()
         assertFalse(second.await())
     }
@@ -310,7 +295,7 @@ class AndroidIdentityVerifierTest {
         driver.synchronousEvent = PromptEvent.Succeeded
         assertTrue(verifier.confirm())
 
-        driver.synchronousEvent = PromptEvent.Error(BiometricPrompt.ERROR_CANCELED)
+        driver.synchronousEvent = PromptEvent.Error
         assertFalse(verifier.confirm())
 
         val next = async { verifier.confirm() }
