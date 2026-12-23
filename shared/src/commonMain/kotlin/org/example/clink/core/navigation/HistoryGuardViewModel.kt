@@ -27,8 +27,6 @@ class HistoryGuardViewModel(observeVisibleLibrary: ObserveVisibleLibrary) :
 
     private val history = MutableStateFlow<HistoryGuardIntent.HistoryChanged?>(null)
 
-    // Remembered, so that a private group deleted just before locking still counts.
-    private val privateGroupIds = mutableSetOf<String>()
     private var requested = false
 
     init {
@@ -45,10 +43,7 @@ class HistoryGuardViewModel(observeVisibleLibrary: ObserveVisibleLibrary) :
     }
 
     private suspend fun check(library: Library, latest: HistoryGuardIntent.HistoryChanged) {
-        privateGroupIds += library.privateGroupIds
-        privateGroupIds -= library.groups.filterNot { it.isPrivate }.map { it.id }.toSet()
-        val privateScreen = library.locked && latest.groupIds.any { it in privateGroupIds } ||
-            latest.linkUrls.any(library::hidesLink)
+        val privateScreen = latest.groupIds.any(library::hidesGroup) || latest.linkUrls.any(library::hidesLink)
         if (!privateScreen) {
             requested = false
             setState { copy(checked = true) }

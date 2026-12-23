@@ -82,4 +82,38 @@ class LibraryTest {
         lock.unlock()
         assertEquals(listOf("apple", "Banana", "cherry"), observe().first().groups.map { it.name })
     }
+
+    private fun Library.urls() = links.map { it.url }
+
+    @Test
+    fun privateGroupRemovedBeforeItsLinksKeepsThemHidden() = runTest {
+        val seen = mutableListOf<List<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { observe().collect { seen += it.urls() } }
+        groups.delete("b", LinksOnDelete.Delete)
+        assertEquals(List(seen.size) { listOf("public", "inbox", "unknown") }, seen)
+        // A collector started after the group went never saw it itself.
+        val later = observe().first()
+        assertEquals(listOf("public", "inbox", "unknown"), later.urls())
+        assertEquals(listOf("a", "c"), later.groups.map { it.id })
+        assertTrue(later.hidesLink("private"))
+    }
+
+    @Test
+    fun linksMovedToTheInboxAppearAfterTheirPrivateGroupIsDeleted() = runTest {
+        observe().first()
+        groups.delete("b", LinksOnDelete.MoveToInbox)
+        links.value = links.value.map { if (it.url == "private") it.copy(groupId = null) else it }
+        assertEquals(listOf("public", "private", "inbox", "unknown"), observe().first().urls())
+    }
+
+    @Test
+    fun groupMadePublicAndThenDeletedIsNotRememberedAsPrivate() = runTest {
+        observe().first()
+        groups.setPrivate("b", false)
+        observe().first()
+        groups.delete("b", LinksOnDelete.Delete)
+        val library = observe().first()
+        assertEquals(emptySet(), library.privateGroupIds)
+        assertEquals(listOf("public", "private", "inbox", "unknown"), library.urls())
+    }
 }
