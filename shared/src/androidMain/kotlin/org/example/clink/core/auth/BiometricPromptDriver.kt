@@ -61,20 +61,16 @@ internal class BiometricPromptDriver(
     }
 
     override fun openSecuritySettings(authenticators: Int) {
-        val candidates = if (sdkInt >= Build.VERSION_CODES.R) {
-            listOf(
-                Intent(Settings.ACTION_BIOMETRIC_ENROLL)
-                    .putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, authenticators),
-                Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD),
-                Intent(Settings.ACTION_SECURITY_SETTINGS),
-                Intent(Settings.ACTION_SETTINGS),
-            )
-        } else {
-            listOf(
-                Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD),
-                Intent(Settings.ACTION_SECURITY_SETTINGS),
-                Intent(Settings.ACTION_SETTINGS),
-            )
+        val candidates = buildList {
+            if (sdkInt >= Build.VERSION_CODES.R) {
+                add(
+                    Intent(Settings.ACTION_BIOMETRIC_ENROLL)
+                        .putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, authenticators),
+                )
+            }
+            add(Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD))
+            add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+            add(Intent(Settings.ACTION_SETTINGS))
         }
 
         for (intent in candidates) {
