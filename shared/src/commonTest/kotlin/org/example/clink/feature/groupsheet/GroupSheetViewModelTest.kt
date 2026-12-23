@@ -237,7 +237,7 @@ class GroupSheetViewModelTest {
 
         override fun watchAll(): Flow<List<LinkGroup>> = flowOf(TestGroups)
 
-        override suspend fun create(name: String, colour: GroupColour): String {
+        override suspend fun create(name: String, colour: GroupColour, isPrivate: Boolean): String {
             createCalls++
             gate.await()
             if (fail) error("write failed")
@@ -249,6 +249,8 @@ class GroupSheetViewModelTest {
             gate.await()
             if (fail) error("write failed")
         }
+
+        override suspend fun setPrivate(id: String, isPrivate: Boolean) = error("not used")
 
         override suspend fun delete(id: String, linksOnDelete: LinksOnDelete): DeletedGroup? = error("not used")
 
