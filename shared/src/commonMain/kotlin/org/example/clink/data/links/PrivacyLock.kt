@@ -1,27 +1,29 @@
 package org.example.clink.data.links
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
-/** Whether private groups are locked, app-wide. Starts locked in every process; never stored. */
+/** Whether private groups are locked, app-wide. Starts locked in every process; never stored. Safe from any thread. */
 class PrivacyLock {
-    private val _locked = MutableStateFlow(true)
-    val locked: StateFlow<Boolean> = _locked.asStateFlow()
-    private val lockActions = mutableListOf<() -> Unit>()
+    /** One stretch of being unlocked. Every unlock after a lock starts a new one. */
+    class Session internal constructor()
 
-    /** Sets locked, then runs the [onLock] actions before returning. */
+    private val _session = MutableStateFlow<Session?>(null)
+
+    /** null while locked. */
+    val session: StateFlow<Session?> = _session.asStateFlow()
+    val locked: Flow<Boolean> = session.map { it == null }.distinctUntilChanged()
+
     fun lock() {
-        _locked.value = true
-        lockActions.forEach { it() }
+        _session.value = null
     }
 
     fun unlock() {
-        _locked.value = false
-    }
-
-    /** For app-lifetime objects only; there is no way to unregister. */
-    fun onLock(action: () -> Unit) {
-        lockActions += action
+        _session.update { it ?: Session() }
     }
 }

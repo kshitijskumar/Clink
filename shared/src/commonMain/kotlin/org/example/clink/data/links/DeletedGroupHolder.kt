@@ -1,26 +1,28 @@
 package org.example.clink.data.links
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.update
 
-/** The last group deleted whose Undo has not been offered yet. */
+/**
+ * The last group deleted whose Undo has not been offered yet. A private one lasts only as long as the unlocked
+ * session it was offered in. Safe from any thread.
+ */
 class DeletedGroupHolder(private val lock: PrivacyLock) {
-    private val _pending = MutableStateFlow<DeletedGroup?>(null)
-    val pending: StateFlow<DeletedGroup?> = _pending.asStateFlow()
+    private class Offer(val deleted: DeletedGroup, val session: PrivacyLock.Session?)
 
-    init {
-        lock.onLock { _pending.update { it?.takeUnless { deleted -> deleted.group.isPrivate } } }
-    }
+    private val offered = MutableStateFlow<Offer?>(null)
+    val pending: Flow<DeletedGroup?> = combine(offered, lock.session) { offer, session -> offer?.validIn(session) }
 
-    /** Replaces any older entry. A private group is ignored while locked. */
+    /** Replaces any older entry. */
     fun offer(deleted: DeletedGroup) {
-        if (deleted.group.isPrivate && lock.locked.value) return
-        _pending.value = deleted
+        offered.value = Offer(deleted, lock.session.value)
     }
 
     /** Returns the entry and clears it, atomically; null if none. */
-    fun take(): DeletedGroup? = _pending.getAndUpdate { null }
+    fun take(): DeletedGroup? = offered.getAndUpdate { null }?.validIn(lock.session.value)
+
+    private fun Offer.validIn(current: PrivacyLock.Session?): DeletedGroup? =
+        deleted.takeIf { !it.group.isPrivate || (session != null && session === current) }
 }

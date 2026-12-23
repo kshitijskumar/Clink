@@ -3,6 +3,7 @@ package org.example.clink.feature.home
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -536,7 +537,7 @@ class HomeViewModelTest {
         for ((d, text) in cases) {
             val vm = resumedWith(d)
             assertEquals(text, vm.state.value.undoMessage)
-            assertNull(deletedGroups.pending.value)
+            assertNull(deletedGroups.pending.first())
         }
     }
 

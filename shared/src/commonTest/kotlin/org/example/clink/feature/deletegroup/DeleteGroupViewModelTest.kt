@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -136,8 +137,8 @@ class DeleteGroupViewModelTest {
             send(vm, DeleteGroupIntent.ChoicePicked(mode))
             send(vm, DeleteGroupIntent.Confirm)
             assertEquals(listOf("recipes" to mode), groupStore.deleteCalls)
-            assertEquals("recipes", holder.pending.value?.group?.id)
-            assertEquals(mode, holder.pending.value?.linksOnDelete)
+            assertEquals("recipes", holder.pending.first()?.group?.id)
+            assertEquals(mode, holder.pending.first()?.linksOnDelete)
             assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
         }
     }
@@ -148,7 +149,7 @@ class DeleteGroupViewModelTest {
         send(vm, DeleteGroupIntent.Dismiss)
         assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Close), effectsOf(vm))
         assertEquals(emptyList(), groupStore.deleteCalls)
-        assertNull(holder.pending.value)
+        assertNull(holder.pending.first())
     }
 
     @Test
@@ -157,7 +158,7 @@ class DeleteGroupViewModelTest {
         groupStore.failWrites = true
         send(vm, DeleteGroupIntent.Confirm)
         assertEquals(emptyList(), effectsOf(vm))
-        assertNull(holder.pending.value)
+        assertNull(holder.pending.first())
         assertFalse(vm.state.value.busy)
         groupStore.failWrites = false
         send(vm, DeleteGroupIntent.Confirm)
@@ -221,7 +222,7 @@ class DeleteGroupViewModelTest {
         val vm = newViewModel(0)
         send(vm, DeleteGroupIntent.Confirm)
         assertEquals(1, groupStore.deleteCalls.size)
-        assertEquals("recipes", holder.pending.value?.group?.id)
+        assertEquals("recipes", holder.pending.first()?.group?.id)
         assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
     }
 
@@ -246,7 +247,7 @@ class DeleteGroupViewModelTest {
         vm.viewModelScope.cancel()
         gated.gate.complete(Unit)
         advanceUntilIdle()
-        assertEquals("recipes", holder.pending.value?.group?.id)
+        assertEquals("recipes", holder.pending.first()?.group?.id)
     }
 
     @Test
@@ -272,7 +273,7 @@ class DeleteGroupViewModelTest {
         gated.gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Close), effectsOf(vm))
-        assertNull(holder.pending.value)
+        assertNull(holder.pending.first())
     }
 
     @Test
@@ -315,6 +316,6 @@ class DeleteGroupViewModelTest {
         gated.gate.complete(Unit)
         advanceUntilIdle()
         assertEquals(1, groupStore.deleteCalls.size)
-        assertNull(holder.pending.value)
+        assertNull(holder.pending.first())
     }
 }

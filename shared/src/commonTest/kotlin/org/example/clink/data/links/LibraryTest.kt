@@ -37,8 +37,8 @@ class LibraryTest {
         SavedLink(url, "t", "d", null, groupId, null, Instant.fromEpochMilliseconds(0), false)
 
     @Test
-    fun startsLocked() {
-        assertTrue(PrivacyLock().locked.value)
+    fun startsLocked() = runTest {
+        assertTrue(PrivacyLock().locked.first())
     }
 
     @Test
