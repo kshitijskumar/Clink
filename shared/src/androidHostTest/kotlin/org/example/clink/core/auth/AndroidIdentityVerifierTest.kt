@@ -4,6 +4,9 @@ import androidx.biometric.BiometricManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -66,6 +69,7 @@ class AndroidIdentityVerifierTest {
             lastAuthenticators = authenticators
             showPromptThrows?.let { throw it }
             if (showPromptReturnsNull) return null
+            // Mirrors BiometricPrompt 1.1.0: a new prompt replaces the shared client callback.
             activeCallback = onEvent
             synchronousEvent?.let { event ->
                 synchronousEvent = null
@@ -73,7 +77,6 @@ class AndroidIdentityVerifierTest {
             }
             return PromptCancelHandle {
                 cancelCount++
-                activeCallback = null
             }
         }
 
@@ -86,14 +89,22 @@ class AndroidIdentityVerifierTest {
         }
     }
 
+    private fun TestScope.createVerifier(driver: FakeAndroidIdentityDriver): AndroidIdentityVerifier =
+        AndroidIdentityVerifier(
+            driver = driver,
+            mainDispatcher = UnconfinedTestDispatcher(testScheduler),
+            postDispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+    private fun TestScope.asyncMain(block: suspend () -> Boolean) =
+        async(UnconfinedTestDispatcher(testScheduler)) { block() }
+
     @Test
     fun confirmReturnsTrueOnSuccessAndPassesExactPromptDetails() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val result = async { verifier.confirm() }
-        runCurrent()
+        val result = asyncMain { verifier.confirm() }
 
         assertEquals(1, driver.showPromptCount)
         assertEquals("Confirm it's you", driver.lastTitle)
@@ -106,75 +117,59 @@ class AndroidIdentityVerifierTest {
         assertFalse(result.isCompleted)
 
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
-
         assertTrue(result.await())
     }
 
     @Test
     fun confirmReturnsFalseOnError() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val result = async { verifier.confirm() }
-        runCurrent()
+        val result = asyncMain { verifier.confirm() }
         driver.emit(PromptEvent.Error)
-        runCurrent()
 
         assertFalse(result.await())
     }
 
     @Test
     fun failedAttemptDoesNotFinishPromptAndSubsequentSuccessReturnsTrue() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val result = async { verifier.confirm() }
-        runCurrent()
+        val result = asyncMain { verifier.confirm() }
 
         driver.emit(PromptEvent.FailedAttempt)
-        runCurrent()
         assertFalse(result.isCompleted)
 
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
         assertTrue(result.await())
     }
 
     @Test
     fun failedAttemptFollowedByErrorReturnsFalse() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val result = async { verifier.confirm() }
-        runCurrent()
+        val result = asyncMain { verifier.confirm() }
 
         driver.emit(PromptEvent.FailedAttempt)
-        runCurrent()
         assertFalse(result.isCompleted)
 
         driver.emit(PromptEvent.Error)
-        runCurrent()
         assertFalse(result.await())
     }
 
     @Test
     fun concurrentConfirmSharesSinglePromptAndDeliversSuccessToBoth() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val first = async { verifier.confirm() }
-        val second = async { verifier.confirm() }
-        runCurrent()
+        val first = asyncMain { verifier.confirm() }
+        val second = asyncMain { verifier.confirm() }
 
         assertEquals(1, driver.showPromptCount)
 
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
 
         assertTrue(first.await())
         assertTrue(second.await())
@@ -182,18 +177,15 @@ class AndroidIdentityVerifierTest {
 
     @Test
     fun concurrentConfirmSharesSinglePromptAndDeliversErrorToBoth() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val first = async { verifier.confirm() }
-        val second = async { verifier.confirm() }
-        runCurrent()
+        val first = asyncMain { verifier.confirm() }
+        val second = asyncMain { verifier.confirm() }
 
         assertEquals(1, driver.showPromptCount)
 
         driver.emit(PromptEvent.Error)
-        runCurrent()
 
         assertFalse(first.await())
         assertFalse(second.await())
@@ -201,74 +193,139 @@ class AndroidIdentityVerifierTest {
 
     @Test
     fun cancellingOneConcurrentCallerKeepsPromptOpenForRemainingCaller() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val first = async { verifier.confirm() }
-        val second = async { verifier.confirm() }
-        runCurrent()
+        val first = asyncMain { verifier.confirm() }
+        val second = asyncMain { verifier.confirm() }
 
         first.cancel()
-        runCurrent()
 
         assertEquals(0, driver.cancelCount)
         assertFalse(second.isCompleted)
 
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
 
         assertTrue(second.await())
     }
 
     @Test
-    fun cancellingSoleCallerCancelsPromptAndAllowsFreshConfirm() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
+    fun cancellingSoleCallerWaitsForAsyncCancelErrorAndPostsNextPrompt() = runTest {
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val first = async { verifier.confirm() }
-        runCurrent()
+        val first = asyncMain { verifier.confirm() }
         assertEquals(1, driver.showPromptCount)
 
         first.cancel()
-        runCurrent()
         assertEquals(1, driver.cancelCount)
 
-        val second = async { verifier.confirm() }
+        // Immediately request a new confirm while the old cancel callback has not yet fired.
+        val second = asyncMain { verifier.confirm() }
+        assertEquals(1, driver.showPromptCount)
+
+        // Old cancel error arrives asynchronously; next prompt still waits for a posted turn.
+        driver.emit(PromptEvent.Error)
+        assertEquals(1, driver.showPromptCount)
+
         runCurrent()
         assertEquals(2, driver.showPromptCount)
 
         driver.emit(PromptEvent.Succeeded)
+        assertTrue(second.await())
+    }
+
+    @Test
+    fun cancellingSoleCallerRecoversWhenCancelErrorNeverArrives() = runTest {
+        val driver = FakeAndroidIdentityDriver()
+        val verifier = createVerifier(driver)
+
+        val first = asyncMain { verifier.confirm() }
+        first.cancel()
+        assertEquals(1, driver.cancelCount)
+
+        val second = asyncMain { verifier.confirm() }
+        assertEquals(1, driver.showPromptCount)
+
+        advanceTimeBy(AndroidIdentityVerifier.DEFAULT_CANCEL_SETTLE_TIMEOUT_MS)
         runCurrent()
+        assertEquals(2, driver.showPromptCount)
+
+        driver.emit(PromptEvent.Succeeded)
+        assertTrue(second.await())
+    }
+
+    @Test
+    fun inlineRetryAfterErrorPostsBeforeNextPromptForSingleCaller() = runTest {
+        val driver = FakeAndroidIdentityDriver()
+        val verifier = createVerifier(driver)
+
+        val retry = asyncMain {
+            val first = verifier.confirm()
+            assertFalse(first)
+            verifier.confirm()
+        }
+
+        assertEquals(1, driver.showPromptCount)
+        driver.emit(PromptEvent.Error)
+
+        // Resumed inline on UnconfinedTestDispatcher; must not call showPrompt until postDispatcher runs.
+        assertEquals(1, driver.showPromptCount)
+
+        runCurrent()
+        assertEquals(2, driver.showPromptCount)
+
+        driver.emit(PromptEvent.Succeeded)
+        assertTrue(retry.await())
+    }
+
+    @Test
+    fun inlineRetryAfterErrorPostsAndSharesSinglePromptForJoinedCallers() = runTest {
+        val driver = FakeAndroidIdentityDriver()
+        val verifier = createVerifier(driver)
+
+        val first = asyncMain {
+            assertFalse(verifier.confirm())
+            verifier.confirm()
+        }
+        val second = asyncMain {
+            assertFalse(verifier.confirm())
+            verifier.confirm()
+        }
+
+        assertEquals(1, driver.showPromptCount)
+        driver.emit(PromptEvent.Error)
+
+        assertEquals(1, driver.showPromptCount)
+
+        runCurrent()
+        assertEquals(2, driver.showPromptCount)
+
+        driver.emit(PromptEvent.Succeeded)
+        assertTrue(first.await())
         assertTrue(second.await())
     }
 
     @Test
     fun earlierSuccessIsNeverReused() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
-        val first = async { verifier.confirm() }
-        runCurrent()
+        val first = asyncMain { verifier.confirm() }
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
         assertTrue(first.await())
 
-        val second = async { verifier.confirm() }
+        val second = asyncMain { verifier.confirm() }
         runCurrent()
         assertEquals(2, driver.showPromptCount)
         driver.emit(PromptEvent.Error)
-        runCurrent()
         assertFalse(second.await())
     }
 
     @Test
     fun missingActivityOrShowPromptExceptionReturnsFalseWithoutStuckSession() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
         driver.showPromptReturnsNull = true
         assertFalse(verifier.confirm())
@@ -278,38 +335,36 @@ class AndroidIdentityVerifierTest {
         assertFalse(verifier.confirm())
 
         driver.showPromptThrows = null
-        val third = async { verifier.confirm() }
-        runCurrent()
+        val third = asyncMain { verifier.confirm() }
         assertEquals(3, driver.showPromptCount)
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
         assertTrue(third.await())
     }
 
     @Test
     fun synchronousCallbackInsideShowPromptCompletesCleanly() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, dispatcher)
+        val verifier = createVerifier(driver)
 
         driver.synchronousEvent = PromptEvent.Succeeded
         assertTrue(verifier.confirm())
 
         driver.synchronousEvent = PromptEvent.Error
-        assertFalse(verifier.confirm())
+        val second = asyncMain { verifier.confirm() }
+        runCurrent()
+        assertFalse(second.await())
 
-        val next = async { verifier.confirm() }
+        val next = asyncMain { verifier.confirm() }
         runCurrent()
         assertEquals(3, driver.showPromptCount)
         driver.emit(PromptEvent.Succeeded)
-        runCurrent()
         assertTrue(next.await())
     }
 
     @Test
     fun isSetUpOnApi30PlusUsesCanAuthenticateAndReadsFresh() {
         val driver = FakeAndroidIdentityDriver(sdkInt = 30)
-        val verifier = AndroidIdentityVerifier(driver, StandardTestDispatcher())
+        val verifier = AndroidIdentityVerifier(driver, StandardTestDispatcher(), StandardTestDispatcher())
 
         driver.hasScreenLock = false
         driver.hasBiometrics = false
@@ -333,7 +388,7 @@ class AndroidIdentityVerifierTest {
         for (sdk in listOf(24, 29)) {
             val driver = FakeAndroidIdentityDriver(sdkInt = sdk)
             driver.forceCanAuthenticateResult = BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE
-            val verifier = AndroidIdentityVerifier(driver, StandardTestDispatcher())
+            val verifier = AndroidIdentityVerifier(driver, StandardTestDispatcher(), StandardTestDispatcher())
 
             driver.hasScreenLock = false
             driver.hasBiometrics = false
@@ -356,7 +411,7 @@ class AndroidIdentityVerifierTest {
     @Test
     fun openSettingsDelegatesWithAllowedAuthenticators() {
         val driver = FakeAndroidIdentityDriver()
-        val verifier = AndroidIdentityVerifier(driver, StandardTestDispatcher())
+        val verifier = AndroidIdentityVerifier(driver, StandardTestDispatcher(), StandardTestDispatcher())
 
         verifier.openSettings()
 

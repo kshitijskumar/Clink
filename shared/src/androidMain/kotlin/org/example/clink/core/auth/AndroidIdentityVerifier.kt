@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal sealed interface PromptEvent {
     data object Succeeded : PromptEvent
@@ -36,6 +37,8 @@ internal interface AndroidIdentityDriver {
 class AndroidIdentityVerifier internal constructor(
     private val driver: AndroidIdentityDriver,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val postDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val cancelSettleTimeoutMs: Long = DEFAULT_CANCEL_SETTLE_TIMEOUT_MS,
 ) : IdentityVerifier {
 
     constructor(
@@ -45,12 +48,15 @@ class AndroidIdentityVerifier internal constructor(
 
     private class InFlightSession {
         val deferred = CompletableDeferred<Boolean>()
+        val settled = CompletableDeferred<Unit>()
         var waiters: Int = 0
         var handle: PromptCancelHandle? = null
     }
 
     // Accessed only on mainDispatcher (Android main thread in production, matching BiometricPrompt's main executor).
     private var inFlight: InFlightSession? = null
+    private var pendingCancel: InFlightSession? = null
+    private var needsPostBeforeNextPrompt: Boolean = false
 
     override fun isSetUp(): Boolean = if (driver.sdkInt >= Build.VERSION_CODES.R) {
         driver.canAuthenticate(ALLOWED_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
@@ -59,7 +65,7 @@ class AndroidIdentityVerifier internal constructor(
     }
 
     override suspend fun confirm(): Boolean = withContext(mainDispatcher) {
-        val session = inFlight ?: startSession() ?: return@withContext false
+        val session = acquireSession() ?: return@withContext false
         session.waiters++
         try {
             session.deferred.await()
@@ -68,12 +74,35 @@ class AndroidIdentityVerifier internal constructor(
             if (session.waiters == 0 && !session.deferred.isCompleted) {
                 if (inFlight === session) inFlight = null
                 session.deferred.complete(false)
+                pendingCancel = session
                 session.handle?.cancel()
             }
         }
     }
 
     override fun openSettings() = driver.openSecuritySettings(ALLOWED_AUTHENTICATORS)
+
+    private suspend fun acquireSession(): InFlightSession? {
+        while (true) {
+            inFlight?.let { return it }
+            val cancelling = pendingCancel
+            if (cancelling != null) {
+                withTimeoutOrNull(cancelSettleTimeoutMs) {
+                    cancelling.settled.await()
+                }
+                if (pendingCancel === cancelling) pendingCancel = null
+                needsPostBeforeNextPrompt = true
+                continue
+            }
+            if (needsPostBeforeNextPrompt) {
+                // Let BiometricFragment's posted removal finish on the main looper before starting a new prompt.
+                withContext(postDispatcher) {}
+                needsPostBeforeNextPrompt = false
+                continue
+            }
+            return startSession()
+        }
+    }
 
     private fun startSession(): InFlightSession? {
         val session = InFlightSession()
@@ -86,7 +115,7 @@ class AndroidIdentityVerifier internal constructor(
             null
         }
         if (handle == null) {
-            finish(session, false)
+            finish(session, false, hadPrompt = false)
             return null
         }
         session.handle = handle
@@ -95,20 +124,24 @@ class AndroidIdentityVerifier internal constructor(
 
     private fun handleEvent(session: InFlightSession, event: PromptEvent) {
         when (event) {
-            PromptEvent.Succeeded -> finish(session, true)
+            PromptEvent.Succeeded -> finish(session, true, hadPrompt = true)
             PromptEvent.FailedAttempt -> Unit
-            PromptEvent.Error -> finish(session, false)
+            PromptEvent.Error -> finish(session, false, hadPrompt = true)
         }
     }
 
-    private fun finish(session: InFlightSession, result: Boolean) {
+    private fun finish(session: InFlightSession, result: Boolean, hadPrompt: Boolean) {
         if (inFlight === session) inFlight = null
+        if (pendingCancel === session) pendingCancel = null
+        if (hadPrompt) needsPostBeforeNextPrompt = true
+        session.settled.complete(Unit)
         session.deferred.complete(result)
     }
 
     internal companion object {
         const val PROMPT_TITLE = "Confirm it's you"
         const val PROMPT_SUBTITLE = "Use your fingerprint, face or screen lock"
+        const val DEFAULT_CANCEL_SETTLE_TIMEOUT_MS = 500L
         const val ALLOWED_AUTHENTICATORS =
             BiometricManager.Authenticators.BIOMETRIC_WEAK or
                 BiometricManager.Authenticators.DEVICE_CREDENTIAL
