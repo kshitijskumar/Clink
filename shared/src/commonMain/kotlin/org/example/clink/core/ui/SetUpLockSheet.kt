@@ -21,7 +21,11 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,15 +50,19 @@ fun SetUpLockSheet(onClose: (openSettings: Boolean) -> Unit) {
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     val scope = rememberCoroutineScope()
+    // The first button tapped decides; taps and swipes while the sheet slides away are ignored.
+    var closing by remember { mutableStateOf(false) }
     val close = { openSettings: Boolean ->
-        scope.launch { sheetState.hide() }.invokeOnCompletion { onClose(openSettings) }
-        Unit
+        if (!closing) {
+            closing = true
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onClose(openSettings) }
+        }
     }
 
     val colors = ClinkTheme.colors
     val fonts = ClinkTheme.fonts
     ModalBottomSheet(
-        onDismissRequest = { onClose(false) },
+        onDismissRequest = { if (!closing) onClose(false) },
         sheetState = sheetState,
         containerColor = colors.sheetBg,
         contentColor = colors.ink,

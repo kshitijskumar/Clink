@@ -78,7 +78,7 @@ class HomeViewModel(
             HomeIntent.UndoDismissed -> endUndo()
             HomeIntent.UnlockRequested -> if (resumed && state.value.canUnlock && !checking) unlockPrivateGroups()
             HomeIntent.LockNowTapped -> lock.lock()
-            is HomeIntent.SetUpLockClosed -> {
+            is HomeIntent.SetUpLockClosed -> if (state.value.setUpLock) {
                 setState { copy(setUpLock = false) }
                 if (intent.openSettings) unlock.openScreenLockSettings()
             }

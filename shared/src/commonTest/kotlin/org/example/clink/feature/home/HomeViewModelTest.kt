@@ -746,6 +746,18 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun aSecondCloseOfTheSetUpSheetDoesNothing() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        verifier.setUp = false
+        send(vm, HomeIntent.UnlockRequested)
+
+        send(vm, HomeIntent.SetUpLockClosed(openSettings = true))
+        send(vm, HomeIntent.SetUpLockClosed(openSettings = true))
+
+        assertEquals(1, verifier.settingsCalls)
+    }
+
+    @Test
     fun unlockIsIgnoredWhileUnlocked() = runTest {
         lock.unlock()
         val vm = resumedWithPrivateLibrary()
