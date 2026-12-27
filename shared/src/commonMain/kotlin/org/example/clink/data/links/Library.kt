@@ -36,12 +36,16 @@ class ObserveVisibleLibrary(
     // Kept per instance: a collector started after the group went must still know it was private.
     private val seenPrivate = MutableStateFlow<Set<String>>(emptySet())
 
-    operator fun invoke(): Flow<Library> =
-        combine(links.watchAll(), groups.watchAll(), lock.locked) { allLinks, allGroups, locked ->
+    /** [sheetLock]: a second lock that also shows private groups when it is unlocked. */
+    operator fun invoke(sheetLock: PrivacyLock? = null): Flow<Library> =
+        combine(links.watchAll(), groups.watchAll(), lockedWith(sheetLock)) { allLinks, allGroups, locked ->
             val present = allGroups.map { it.id }.toSet()
             seenPrivate.update { it - present + allGroups.filter { g -> g.isPrivate }.map { g -> g.id } }
             val sorted = allGroups.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { g -> g.name })
             val deletedPrivate = if (locked) seenPrivate.value - present else emptySet()
             Library(allLinks, sorted, locked, deletedPrivate)
         }
+
+    private fun lockedWith(sheetLock: PrivacyLock?): Flow<Boolean> =
+        if (sheetLock == null) lock.locked else combine(lock.locked, sheetLock.locked) { app, sheet -> app && sheet }
 }
