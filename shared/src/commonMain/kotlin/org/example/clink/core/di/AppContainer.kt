@@ -20,6 +20,7 @@ import org.example.clink.data.links.SqlDelightGroupStore
 import org.example.clink.data.links.SqlDelightSavedLinkStore
 import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 class AppDispatchers(
     val default: CoroutineDispatcher = Dispatchers.Default,
@@ -32,12 +33,13 @@ class AppContainer(
     val identityVerifier: IdentityVerifier,
     val dispatchers: AppDispatchers = AppDispatchers(),
     val clock: Clock = Clock.System,
+    awayTime: TimeSource = TimeSource.Monotonic,
 ) {
     private val database = ClinkDatabase(driver)
     val savedLinkStore: SavedLinkStore = SqlDelightSavedLinkStore(database, clock, dispatchers.io)
     val groupStore: GroupStore = SqlDelightGroupStore(database, clock, dispatchers.io)
     val privacyLock = PrivacyLock()
-    val autoLock = AutoLock(privacyLock, CoroutineScope(SupervisorJob() + Dispatchers.Main))
+    val autoLock = AutoLock(privacyLock, CoroutineScope(SupervisorJob() + Dispatchers.Main), awayTime)
     val linkActions: LinkActions = AutoLockLinkActions(linkActions, autoLock)
     val observeVisibleLibrary = ObserveVisibleLibrary(savedLinkStore, groupStore, privacyLock)
     val random: Random = Random.Default

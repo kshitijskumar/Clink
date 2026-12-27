@@ -14,7 +14,7 @@ private val OtherAppGrace = 5.minutes
 class AutoLock(
     private val lock: PrivacyLock,
     private val scope: CoroutineScope,
-    private val time: TimeSource = TimeSource.Monotonic,
+    private val time: TimeSource,
 ) {
     private var awayUntil: TimeMark? = null
     private var away = false
