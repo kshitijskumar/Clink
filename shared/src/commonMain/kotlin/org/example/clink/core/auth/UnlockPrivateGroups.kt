@@ -12,7 +12,7 @@ class UnlockPrivateGroups(private val lock: PrivacyLock, private val verifier: I
     /** Has the limits of [IdentityVerifier.confirm] on the scope it is called from. */
     suspend operator fun invoke(): UnlockResult {
         if (lock.session.value != null) return UnlockResult.Unlocked
-        if (!verifier.isSetUp()) return UnlockResult.NeedsScreenLock
+        if (needsScreenLock()) return UnlockResult.NeedsScreenLock
         if (!verifier.confirm()) return UnlockResult.Refused
         lock.unlock()
         return UnlockResult.Unlocked
