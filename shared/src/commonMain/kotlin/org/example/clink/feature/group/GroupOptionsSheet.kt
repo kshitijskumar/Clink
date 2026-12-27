@@ -106,6 +106,8 @@ internal fun GroupOptionsSheet(
                         if (sheetState.isVisible) sheetState.hide()
                     } finally {
                         action()
+                        // The page ignores the action while Private is switching, so the hidden sheet is closed here.
+                        onDismiss()
                     }
                 }
             }
