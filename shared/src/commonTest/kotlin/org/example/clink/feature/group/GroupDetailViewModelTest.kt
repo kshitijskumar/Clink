@@ -138,9 +138,13 @@ class GroupDetailViewModelTest {
         isRead: Boolean = false,
     ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago, isRead)
 
-    private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
+    private fun TestScope.newViewModel(
+        vararg links: SavedLink,
+        groupId: String = "recipes",
+        writes: GroupStore = groupStore,
+    ): GroupDetailViewModel {
         store.links.value = links.toList()
-        val vm = GroupDetailViewModel(groupId, store, observeVisibleLibraryOf(store, groupStore, lock), groupUndos, clock, actions, groupStore, unlock)
+        val vm = GroupDetailViewModel(groupId, store, observeVisibleLibraryOf(store, groupStore, lock), groupUndos, clock, actions, writes, unlock)
         advanceUntilIdle()
         return vm
     }
@@ -495,19 +499,10 @@ class GroupDetailViewModelTest {
 
     private val recipes get() = groupStore.groups.value.first { it.id == "recipes" }
 
-    private fun TestScope.privatePage(store: GroupStore = groupStore): GroupDetailViewModel {
+    private fun TestScope.privatePage(writes: GroupStore = groupStore): GroupDetailViewModel {
         lock.unlock()
         groupStore.groups.value = groupStore.groups.value.map { if (it.id == "recipes") it.copy(isPrivate = true) else it }
-        return switchingPage(store)
-    }
-
-    private fun TestScope.switchingPage(store: GroupStore = groupStore): GroupDetailViewModel {
-        val vm = GroupDetailViewModel(
-            "recipes", this@GroupDetailViewModelTest.store, observeVisibleLibraryOf(this@GroupDetailViewModelTest.store, groupStore, lock),
-            groupUndos, clock, actions, store, unlock,
-        )
-        advanceUntilIdle()
-        return vm
+        return newViewModel(writes = writes)
     }
 
     private val madePrivate = listOf(
@@ -518,7 +513,7 @@ class GroupDetailViewModelTest {
     @Test
     fun turningPrivateOnUnlocksThenWritesAndGoesHome() = runTest {
         var unlockedAtWrite = false
-        val vm = switchingPage(object : GroupStore by groupStore {
+        val vm = newViewModel(writes = object : GroupStore by groupStore {
             override suspend fun setPrivate(id: String, isPrivate: Boolean) {
                 unlockedAtWrite = lock.session.value != null
                 groupStore.setPrivate(id, isPrivate)
@@ -538,7 +533,7 @@ class GroupDetailViewModelTest {
     @Test
     fun aRefusedCheckLeavesTheGroupPublic() = runTest {
         verifier.answer = false
-        val vm = switchingPage()
+        val vm = newViewModel()
 
         send(vm, GroupDetailIntent.PrivateSwitched(true))
 
@@ -553,7 +548,7 @@ class GroupDetailViewModelTest {
     @Test
     fun turningPrivateOnWithoutAScreenLockOpensTheSetUpSheet() = runTest {
         verifier.setUp = false
-        val vm = switchingPage()
+        val vm = newViewModel()
 
         send(vm, GroupDetailIntent.PrivateSwitched(true))
 
@@ -567,7 +562,7 @@ class GroupDetailViewModelTest {
     @Test
     fun turningPrivateOnWhileUnlockedAsksNothing() = runTest {
         lock.unlock()
-        val vm = switchingPage()
+        val vm = newViewModel()
 
         send(vm, GroupDetailIntent.PrivateSwitched(true))
 
@@ -578,7 +573,7 @@ class GroupDetailViewModelTest {
     @Test
     fun aFailedSwitchOnSendsNothingAndCanBeTriedAgain() = runTest {
         groupStore.failWrites = true
-        val vm = switchingPage()
+        val vm = newViewModel()
 
         send(vm, GroupDetailIntent.PrivateSwitched(true))
 
@@ -620,7 +615,7 @@ class GroupDetailViewModelTest {
     fun aSecondTapWritesOnceAndGoesHomeOnce() = runTest {
         verifier.pending = CompletableDeferred()
         var writes = 0
-        val vm = switchingPage(object : GroupStore by groupStore {
+        val vm = newViewModel(writes = object : GroupStore by groupStore {
             override suspend fun setPrivate(id: String, isPrivate: Boolean) {
                 writes++
                 groupStore.setPrivate(id, isPrivate)
@@ -641,7 +636,7 @@ class GroupDetailViewModelTest {
     @Test
     fun renameAndDeleteAreIgnoredWhileSwitchingAndAfterwards() = runTest {
         verifier.pending = CompletableDeferred()
-        val vm = switchingPage()
+        val vm = newViewModel()
         send(vm, GroupDetailIntent.PrivateSwitched(true))
 
         send(vm, GroupDetailIntent.RenameTapped)
