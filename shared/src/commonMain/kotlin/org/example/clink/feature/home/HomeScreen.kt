@@ -498,10 +498,10 @@ private fun GroupCardItem(
 ) {
     val colors = ClinkTheme.colors
     val swatch = colors.groupSwatch(card.colour)
-    val background = if (isPrivate) colors.inboxCard else colors.surface
-    val border = if (isPrivate) colors.inboxCard else colors.cardBorder
-    val title = if (isPrivate) colors.onFilled else colors.ink
-    val detail = if (isPrivate) colors.inboxSubtitle else colors.muted
+    val background = if (isPrivate) colors.raised else colors.surface
+    val border = if (isPrivate) colors.privateBorder else colors.cardBorder
+    val title = if (isPrivate) colors.onRaised else colors.ink
+    val detail = if (isPrivate) colors.privateMuted else colors.muted
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier.heightIn(min = 124.dp).clip(shape).background(background).border(1.dp, border, shape)
@@ -511,8 +511,8 @@ private fun GroupCardItem(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
             LetterTile(
                 card.letter, 36, 10, 15,
-                if (isPrivate) colors.inboxTile else swatch.background,
-                if (isPrivate) colors.onFilled else swatch.letter,
+                if (isPrivate) colors.privateTile else swatch.background,
+                if (isPrivate) colors.onRaised else swatch.letter,
                 grotesk,
             )
             Text(
@@ -539,9 +539,9 @@ private fun GroupCardItem(
                 Text(
                     source, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                        .background(if (isPrivate) colors.inboxTile else colors.chipBg)
+                        .background(if (isPrivate) colors.privateTile else colors.chipBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = if (isPrivate) colors.inboxSubtitle else colors.tileText),
+                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = if (isPrivate) colors.privateMuted else colors.tileText),
                 )
             }
         }
