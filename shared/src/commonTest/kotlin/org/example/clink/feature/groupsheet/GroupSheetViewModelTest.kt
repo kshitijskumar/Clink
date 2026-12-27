@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.example.clink.core.FakeIdentityVerifier
+import org.example.clink.core.auth.UnlockPrivateGroups
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.DeletedGroup
@@ -35,6 +37,8 @@ class GroupSheetViewModelTest {
     private val groupStore = FakeGroupStore()
     private val lock = PrivacyLock()
     private val seed = 7
+    private val verifier = FakeIdentityVerifier()
+    private val unlock = UnlockPrivateGroups(lock, verifier)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -43,7 +47,7 @@ class GroupSheetViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.newViewModel(mode: GroupSheetMode = GroupSheetMode.Create): GroupSheetViewModel {
-        val vm = GroupSheetViewModel(mode, observeVisibleLibraryOf(groups = groupStore, lock = lock), groupStore, Random(seed))
+        val vm = GroupSheetViewModel(mode, observeVisibleLibraryOf(groups = groupStore, lock = lock), groupStore, Random(seed), unlock)
         advanceUntilIdle()
         return vm
     }
@@ -78,7 +82,7 @@ class GroupSheetViewModelTest {
     @Test
     fun defaultColourFollowsTheInjectedRandom() = runTest {
         (1..6).forEach { seed ->
-            val vm = GroupSheetViewModel(GroupSheetMode.Create, observeVisibleLibraryOf(groups = groupStore), groupStore, Random(seed))
+            val vm = GroupSheetViewModel(GroupSheetMode.Create, observeVisibleLibraryOf(groups = groupStore), groupStore, Random(seed), unlock)
             advanceUntilIdle()
             assertEquals(GroupColour.entries.random(Random(seed)), vm.state.value.draft.colour, "seed $seed")
         }
@@ -259,7 +263,7 @@ class GroupSheetViewModelTest {
     }
 
     private fun TestScope.gatedViewModel(store: GatedGroupStore, mode: GroupSheetMode): GroupSheetViewModel {
-        val vm = GroupSheetViewModel(mode, observeVisibleLibraryOf(groups = store), store, Random(seed))
+        val vm = GroupSheetViewModel(mode, observeVisibleLibraryOf(groups = store), store, Random(seed), unlock)
         advanceUntilIdle()
         return vm
     }
@@ -382,5 +386,190 @@ class GroupSheetViewModelTest {
             assertNull(vm.state.value.error)
             assertTrue(vm.state.value.canSubmit)
         }
+    }
+
+    private val madePrivate = "Books is private. Pull down on Home to open it."
+
+    private fun TestScope.privateDraft(name: String = "Books"): GroupSheetViewModel {
+        val vm = newViewModel()
+        type(vm, name)
+        send(vm, GroupSheetIntent.PrivateSwitched(true))
+        return vm
+    }
+
+    @Test
+    fun theSwitchChangesTheButtonAndAsksNothingUntilCreate() = runTest {
+        val vm = privateDraft()
+
+        assertTrue(vm.state.value.showPrivateSwitch)
+        assertTrue(vm.state.value.draft.isPrivate)
+        assertEquals("Create private group", vm.state.value.cta)
+        assertEquals(0, verifier.confirmCalls)
+        send(vm, GroupSheetIntent.PrivateSwitched(false))
+        assertEquals("Create group", vm.state.value.cta)
+    }
+
+    @Test
+    fun aYesCreatesThePrivateGroupThenShowsTheMessageAndOpensIt() = runTest {
+        val vm = privateDraft(" Books ")
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertTrue(groupStore.groups.value.last().isPrivate)
+        assertEquals(1, verifier.confirmCalls)
+        assertEquals(
+            listOf(GroupSheetEffect.ShowLongMessage(madePrivate), GroupSheetEffect.OpenGroup("new-group")),
+            effectsOf(vm),
+        )
+    }
+
+    @Test
+    fun aPublicGroupIsCreatedWithoutACheckOrMessage() = runTest {
+        val vm = newViewModel()
+        type(vm, "Books")
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertFalse(groupStore.groups.value.last().isPrivate)
+        assertEquals(0, verifier.confirmCalls)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenGroup("new-group")), effectsOf(vm))
+    }
+
+    @Test
+    fun aNoKeepsEveryField() = runTest {
+        verifier.answer = false
+        val vm = privateDraft()
+        val before = vm.state.value
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertEquals(before, vm.state.value)
+        assertEquals(emptyList(), groupStore.createCalls)
+        assertEquals(emptyList(), effectsOf(vm))
+        assertNull(lock.session.value)
+    }
+
+    @Test
+    fun withoutAScreenLockTheSwitchStaysOffAndTheSetUpSheetOpens() = runTest {
+        verifier.setUp = false
+
+        val vm = privateDraft()
+
+        assertFalse(vm.state.value.draft.isPrivate)
+        assertEquals("Create group", vm.state.value.cta)
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenSetUpLock), effectsOf(vm))
+        send(vm, GroupSheetIntent.ScreenLockSettingsTapped)
+        assertEquals(1, verifier.settingsCalls)
+        assertEquals("Books", vm.state.value.draft.name)
+    }
+
+    @Test
+    fun aScreenLockRemovedBeforeCreateOpensTheSetUpSheet() = runTest {
+        val vm = privateDraft()
+        verifier.setUp = false
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.OpenSetUpLock), effectsOf(vm))
+        assertEquals(emptyList(), groupStore.createCalls)
+        assertEquals(0, verifier.confirmCalls)
+        assertTrue(vm.state.value.draft.isPrivate)
+        assertTrue(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun whileUnlockedCreatingAPrivateGroupAsksNothing() = runTest {
+        lock.unlock()
+        val vm = privateDraft()
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertEquals(0, verifier.confirmCalls)
+        assertTrue(groupStore.groups.value.last().isPrivate)
+    }
+
+    private fun hideRecipes() {
+        groupStore.groups.value = TestGroups.map { if (it.id == "recipes") it.copy(isPrivate = true) else it }
+    }
+
+    @Test
+    fun aHiddenNameRevealedByTheCheckDoesNotStopTheCreate() = runTest {
+        hideRecipes()
+        verifier.pending = CompletableDeferred()
+        val vm = privateDraft("Recipes")
+        send(vm, GroupSheetIntent.Submit)
+
+        verifier.pending?.complete(true)
+        advanceUntilIdle()
+
+        assertEquals("Recipes", groupStore.createCalls.single().first)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun aHiddenNameIsBlockedOnceAlreadyUnlocked() = runTest {
+        hideRecipes()
+        lock.unlock()
+
+        val vm = privateDraft("Recipes")
+
+        assertEquals("You already have a group called Recipes", vm.state.value.error)
+        assertFalse(vm.state.value.canSubmit)
+    }
+
+    @Test
+    fun aCreateThatFailsAfterTheCheckKeepsTheSheet() = runTest {
+        groupStore.failWrites = true
+        val vm = privateDraft()
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertEquals("Books", vm.state.value.draft.name)
+        assertTrue(vm.state.value.draft.isPrivate)
+        assertTrue(vm.state.value.canSubmit)
+        assertEquals(emptyList(), effectsOf(vm))
+    }
+
+    @Test
+    fun whileTheCheckRunsNothingElseCanBeSubmittedOrSwitched() = runTest {
+        verifier.pending = CompletableDeferred()
+        val vm = privateDraft()
+
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.PrivateSwitched(false))
+
+        assertEquals(1, verifier.confirmCalls)
+        assertTrue(vm.state.value.draft.isPrivate)
+    }
+
+    @Test
+    fun aDismissDuringARefusedCheckClosesTheSheet() = runTest {
+        verifier.pending = CompletableDeferred()
+        val vm = privateDraft()
+        send(vm, GroupSheetIntent.Submit)
+        send(vm, GroupSheetIntent.Dismiss)
+
+        verifier.pending?.complete(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf<GroupSheetEffect>(GroupSheetEffect.Close), effectsOf(vm))
+    }
+
+    @Test
+    fun editingHasNoSwitchAndKeepsThePrivacy() = runTest {
+        hideRecipes()
+        lock.unlock()
+        val vm = newViewModel(GroupSheetMode.Edit("recipes"))
+        assertFalse(vm.state.value.showPrivateSwitch)
+        assertTrue(vm.state.value.draft.isPrivate)
+        assertEquals("Save", vm.state.value.cta)
+        send(vm, GroupSheetIntent.PrivateSwitched(false))
+        type(vm, "Food")
+
+        send(vm, GroupSheetIntent.Submit)
+
+        assertTrue(groupStore.groups.value.first { it.id == "recipes" }.isPrivate)
+        assertEquals(0, verifier.confirmCalls)
     }
 }
