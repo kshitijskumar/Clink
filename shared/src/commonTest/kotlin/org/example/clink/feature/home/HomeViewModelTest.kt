@@ -13,6 +13,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.CompletableDeferred
+import org.example.clink.core.FakeIdentityVerifier
+import org.example.clink.core.auth.UnlockPrivateGroups
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.DeletedGroup
 import org.example.clink.data.links.DeletedGroupHolder
@@ -29,6 +32,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -106,6 +111,8 @@ class HomeViewModelTest {
     private val groupStore = FakeGroupStore()
     private val lock = PrivacyLock()
     private val deletedGroups = DeletedGroupHolder(lock)
+    private val verifier = FakeIdentityVerifier()
+    private val unlock = UnlockPrivateGroups(lock, verifier)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -126,7 +133,7 @@ class HomeViewModelTest {
 
     private fun TestScope.newViewModel(vararg links: SavedLink): HomeViewModel {
         store.links.value = links.toList()
-        val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions, lock, unlock)
         advanceUntilIdle()
         return vm
     }
@@ -141,7 +148,7 @@ class HomeViewModelTest {
     @Test
     fun loadingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions, lock, unlock)
         advanceUntilIdle()
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -149,7 +156,7 @@ class HomeViewModelTest {
     @Test
     fun resumedBeforeFirstEmissionStaysLoading() = runTest {
         store.silent = true
-        val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions)
+        val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions, lock, unlock)
         send(vm, HomeIntent.Resumed)
         assertEquals(HomeLibrary.Loading, vm.state.value.library)
     }
@@ -270,7 +277,7 @@ class HomeViewModelTest {
         )
         for ((ago, expected) in cases) {
             store.links.value = listOf(link("a", ago = ago))
-            val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions)
+            val vm = HomeViewModel(store, groupStore, deletedGroups, observeVisibleLibraryOf(store, groupStore, lock), clock, actions, lock, unlock)
             advanceUntilIdle()
             assertEquals("Added $expected", vm.addedFor("recipes"), "ago=$ago")
         }
@@ -384,7 +391,7 @@ class HomeViewModelTest {
             observeVisibleLibraryOf(store, object : GroupStore by groupStore {
                 override fun watchAll() = kotlinx.coroutines.flow.emptyFlow<List<LinkGroup>>()
             }),
-            clock, actions,
+            clock, actions, lock, unlock,
         )
         store.links.value = listOf(link("a"))
         advanceUntilIdle()
@@ -618,8 +625,9 @@ class HomeViewModelTest {
         makePrivate("recipes")
         lock.unlock()
         val vm = newViewModel(*privateLibrary())
-        assertEquals(3, vm.state.value.groups.size)
-        assertEquals("Search 4 saved links", vm.state.value.placeholder)
+        assertEquals(listOf("games", "dev-reads"), vm.state.value.groups.map { it.id })
+        assertEquals(listOf("recipes"), vm.state.value.privateGroups.map { it.id })
+        assertEquals("Search all links, private too", vm.state.value.placeholder)
         send(vm, HomeIntent.QueryChanged("secret"))
         assertEquals(listOf("noted"), vm.state.value.results?.map { it.url })
     }
@@ -667,5 +675,185 @@ class HomeViewModelTest {
         lock.lock()
         advanceUntilIdle()
         assertEquals("Recipes deleted · 2 links moved to Inbox", vm.state.value.undoMessage)
+    }
+
+    private fun TestScope.resumedWithPrivateLibrary(): HomeViewModel {
+        groupStore.groups.value = TestGroups.map { if (it.id == "recipes") it.copy(isPrivate = true) else it }
+        val vm = newViewModel(*privateLibrary())
+        send(vm, HomeIntent.Resumed)
+        return vm
+    }
+
+    @Test
+    fun unlockingAddsPrivateResultsAndKeepsTheQuery() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        send(vm, HomeIntent.QueryChanged("pasta"))
+        assertTrue(vm.state.value.canUnlock)
+        assertFalse(vm.state.value.unlocked)
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals("pasta", vm.state.value.query)
+        assertEquals(
+            mapOf("pub" to false, "inbox" to false, "priv" to true),
+            vm.state.value.results?.associate { it.url to it.isPrivate },
+        )
+        assertTrue(vm.state.value.unlocked)
+        assertFalse(vm.state.value.canUnlock)
+    }
+
+    @Test
+    fun aRefusedCheckChangesNothing() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        verifier.answer = false
+        val before = vm.state.value
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals(before, vm.state.value)
+        assertNull(lock.session.value)
+        assertEquals(1, verifier.confirmCalls)
+    }
+
+    @Test
+    fun withoutAScreenLockTheSetUpSheetShows() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        verifier.setUp = false
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertTrue(vm.state.value.setUpLock)
+        assertEquals(0, verifier.confirmCalls)
+        store.links.value = store.links.value + link("new", "games")
+        advanceUntilIdle()
+        assertTrue(vm.state.value.setUpLock)
+    }
+
+    @Test
+    fun closingTheSetUpSheetOpensSettingsOnlyWhenAsked() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        verifier.setUp = false
+        send(vm, HomeIntent.UnlockRequested)
+
+        send(vm, HomeIntent.SetUpLockClosed(openSettings = false))
+
+        assertFalse(vm.state.value.setUpLock)
+        assertEquals(0, verifier.settingsCalls)
+        send(vm, HomeIntent.UnlockRequested)
+        send(vm, HomeIntent.SetUpLockClosed(openSettings = true))
+        assertFalse(vm.state.value.setUpLock)
+        assertEquals(1, verifier.settingsCalls)
+    }
+
+    @Test
+    fun unlockIsIgnoredWhileUnlocked() = runTest {
+        lock.unlock()
+        val vm = resumedWithPrivateLibrary()
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals(0, verifier.confirmCalls)
+    }
+
+    @Test
+    fun unlockIsIgnoredWithoutPrivateGroups() = runTest {
+        val vm = newViewModel(link("a"))
+        send(vm, HomeIntent.Resumed)
+        assertFalse(vm.state.value.canUnlock)
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals(0, verifier.confirmCalls)
+    }
+
+    @Test
+    fun unlockIsIgnoredAfterTheLastPrivateGroupIsDeleted() = runTest {
+        val vm = resumedWithPrivateLibrary()
+
+        groupStore.delete("recipes", LinksOnDelete.Delete)
+        advanceUntilIdle()
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertFalse(vm.state.value.canUnlock)
+        assertEquals(0, verifier.confirmCalls)
+    }
+
+    @Test
+    fun aSecondRequestWhileTheCheckRunsIsIgnored() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        verifier.pending = CompletableDeferred()
+
+        send(vm, HomeIntent.UnlockRequested)
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals(1, verifier.confirmCalls)
+        verifier.pending?.complete(false)
+        advanceUntilIdle()
+        send(vm, HomeIntent.UnlockRequested)
+        assertEquals(2, verifier.confirmCalls)
+    }
+
+    @Test
+    fun unlockIsIgnoredWhilePaused() = runTest {
+        val vm = resumedWithPrivateLibrary()
+        send(vm, HomeIntent.Paused)
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals(0, verifier.confirmCalls)
+    }
+
+    @Test
+    fun unlockingWorksFromAnEmptyHome() = runTest {
+        groupStore.groups.value = listOf(LinkGroup("p", "Hidden", GroupColour.Rose, isPrivate = true))
+        val vm = newViewModel(link("a", "p"))
+        send(vm, HomeIntent.Resumed)
+        assertEquals(HomeLibrary.Empty, vm.state.value.library)
+        assertTrue(vm.state.value.canUnlock)
+
+        send(vm, HomeIntent.UnlockRequested)
+
+        assertEquals(HomeLibrary.Links, vm.state.value.library)
+        assertEquals(listOf("p"), vm.state.value.privateGroups.map { it.id })
+        assertEquals(emptyList(), vm.state.value.groups)
+    }
+
+    @Test
+    fun privateAndPublicGroupsAreSortedTheSameWay() = runTest {
+        lock.unlock()
+        groupStore.groups.value = listOf("art", "bikes", "cars", "dogs", "eggs", "figs").mapIndexed { i, id ->
+            LinkGroup(id, id, GroupColour.Rose, isPrivate = i % 2 == 0)
+        }
+        val vm = newViewModel(link("a", "cars", ago = 1.hours), link("b", "eggs"), link("c", "dogs"))
+
+        assertEquals(listOf("eggs", "cars", "art"), vm.state.value.privateGroups.map { it.id })
+        assertEquals(listOf("dogs", "bikes", "figs"), vm.state.value.groups.map { it.id })
+    }
+
+    @Test
+    fun lockNowLocksWithoutAMessage() = runTest {
+        lock.unlock()
+        val vm = resumedWithPrivateLibrary()
+        val effects = mutableListOf<HomeEffect>()
+        backgroundScope.launch { vm.effects.collect { effects += it } }
+
+        send(vm, HomeIntent.LockNowTapped)
+
+        assertNull(lock.session.value)
+        assertFalse(vm.state.value.unlocked)
+        assertEquals(emptyList(), vm.state.value.privateGroups)
+        assertEquals(emptyList(), effects)
+    }
+
+    @Test
+    fun staysUnlockedWithNoPrivateGroupsLeft() = runTest {
+        lock.unlock()
+        val vm = resumedWithPrivateLibrary()
+
+        groupStore.delete("recipes", LinksOnDelete.Delete)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.unlocked)
+        assertEquals(emptyList(), vm.state.value.privateGroups)
     }
 }

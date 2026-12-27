@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -40,11 +41,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -61,12 +66,15 @@ import clink.shared.generated.resources.ic_bookmark
 import clink.shared.generated.resources.ic_chevron_right
 import clink.shared.generated.resources.ic_close
 import clink.shared.generated.resources.ic_inbox
+import clink.shared.generated.resources.ic_lock_open
 import clink.shared.generated.resources.ic_plus
 import clink.shared.generated.resources.ic_search
 import org.jetbrains.compose.resources.vectorResource
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
+import org.example.clink.core.ui.PrivateIcon
+import org.example.clink.core.ui.SetUpLockSheet
 
 @Composable
 fun HomeScreen(
@@ -107,8 +115,14 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize().background(colors.screenBg)) {
         when (state.library) {
             HomeLibrary.Loading -> Unit
-            HomeLibrary.Empty -> WelcomeContent(inter, grotesk, viewModel::onIntent)
-            HomeLibrary.Links -> LinksContent(state, inter, grotesk, onOpenGroup, viewModel::onIntent)
+            HomeLibrary.Empty, HomeLibrary.Links ->
+                UnlockPull(enabled = state.canUnlock, onUnlock = { viewModel.onIntent(HomeIntent.UnlockRequested) }) {
+                    if (state.library == HomeLibrary.Empty) {
+                        WelcomeContent(inter, grotesk, viewModel::onIntent)
+                    } else {
+                        LinksContent(state, inter, grotesk, onOpenGroup, viewModel::onIntent)
+                    }
+                }
         }
         SnackbarHost(
             snackbarHost,
@@ -116,6 +130,8 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { UndoSnackbar(it, inter) }
     }
+
+    if (state.setUpLock) SetUpLockSheet { openSettings -> viewModel.onIntent(HomeIntent.SetUpLockClosed(openSettings)) }
 }
 
 @Composable
@@ -153,22 +169,58 @@ private fun LinksContent(
     onIntent: (HomeIntent) -> Unit,
 ) {
     val colors = ClinkTheme.colors
+    val listState = rememberLazyListState()
+    // A list at the top stays there, or private results sorted above the first one would be added out of sight.
+    remember(state.unlocked) {
+        Snapshot.withoutReadObservation {
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                listState.requestScrollToItem(0)
+            }
+        }
+    }
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp),
     ) {
-        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Scrollable so that a pull can start here too, but only while the list is at the top.
+        Column(
+            Modifier.verticalScroll(rememberScrollState(), enabled = !listState.canScrollBackward).padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "Clink",
-                    style = TextStyle(
-                        fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp,
-                        letterSpacing = (-0.5).sp, color = colors.ink,
-                    ),
-                )
+                Row(
+                    Modifier.semantics(mergeDescendants = true) {
+                        if (state.canUnlock) {
+                            customActions = listOf(
+                                CustomAccessibilityAction("Unlock private groups") {
+                                    onIntent(HomeIntent.UnlockRequested)
+                                    true
+                                },
+                            )
+                        }
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Clink",
+                        style = TextStyle(
+                            fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp,
+                            letterSpacing = (-0.5).sp, color = colors.ink,
+                        ),
+                    )
+                    if (state.unlocked) {
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(colors.raised),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PrivateIcon(22.dp, colors.onRaised)
+                        }
+                    }
+                }
                 PlusButton(onClick = { onIntent(HomeIntent.NewGroupTapped) })
             }
             SearchField(
@@ -178,33 +230,27 @@ private fun LinksContent(
                 onChange = { onIntent(HomeIntent.QueryChanged(it)) },
                 onClear = { onIntent(HomeIntent.QueryCleared) },
             )
+            if (state.unlocked) UnlockedBar(inter, onLock = { onIntent(HomeIntent.LockNowTapped) })
         }
         val results = state.results
         LazyColumn(
             Modifier.weight(1f),
+            state = listState,
             contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (results == null) 16.dp else 12.dp),
         ) {
             if (results == null) {
                 state.inboxCount?.let { count -> item { InboxCard(count, inter, onClick = { onIntent(HomeIntent.InboxTapped) }) } }
-                item {
-                    Text(
-                        "Groups",
-                        modifier = Modifier.padding(top = 4.dp),
-                        style = TextStyle(
-                            fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = colors.ink,
-                        ),
-                    )
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        state.groups.chunked(2).forEach { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                pair.forEach { GroupCardItem(it, inter, grotesk, Modifier.weight(1f), onClick = { onOpenGroup(it.id) }) }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
+                if (state.privateGroups.isNotEmpty()) {
+                    item {
+                        val count = state.privateGroups.size
+                        SectionHeading("Private", grotesk, if (count == 1) "1 group" else "$count groups", inter)
                     }
+                    item { GroupGrid(state.privateGroups, isPrivate = true, inter, grotesk, onOpenGroup) }
+                }
+                if (state.groups.isNotEmpty()) {
+                    item { SectionHeading("Groups", grotesk) }
+                    item { GroupGrid(state.groups, isPrivate = false, inter, grotesk, onOpenGroup) }
                 }
             } else if (results.isEmpty()) {
                 item {
@@ -220,6 +266,63 @@ private fun LinksContent(
                     ResultRowItem(it, inter, grotesk, onClick = { onIntent(HomeIntent.ResultTapped(it.url)) })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, grotesk: FontFamily, detail: String? = null, inter: FontFamily? = null) {
+    val colors = ClinkTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = TextStyle(fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = colors.ink))
+        detail?.let { Text(it, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted)) }
+    }
+}
+
+@Composable
+private fun GroupGrid(
+    cards: List<GroupCard>,
+    isPrivate: Boolean,
+    inter: FontFamily,
+    grotesk: FontFamily,
+    onOpenGroup: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cards.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { GroupCardItem(it, isPrivate, inter, grotesk, Modifier.weight(1f), onClick = { onOpenGroup(it.id) }) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnlockedBar(inter: FontFamily, onLock: () -> Unit) {
+    val colors = ClinkTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.raised).padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(vectorResource(Res.drawable.ic_lock_open), contentDescription = null, tint = colors.onRaised, modifier = Modifier.size(16.dp))
+        Text(
+            "Unlocked · locks when you leave Clink",
+            modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+            style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.onRaised),
+        )
+        Box(
+            Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onLock).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Lock now",
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = colors.snackbarAction),
+            )
         }
     }
 }
@@ -385,30 +488,46 @@ private fun InboxCard(count: Int, inter: FontFamily, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamily, modifier: Modifier, onClick: () -> Unit) {
+private fun GroupCardItem(
+    card: GroupCard,
+    isPrivate: Boolean,
+    inter: FontFamily,
+    grotesk: FontFamily,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val colors = ClinkTheme.colors
     val swatch = colors.groupSwatch(card.colour)
+    val background = if (isPrivate) colors.inboxCard else colors.surface
+    val border = if (isPrivate) colors.inboxCard else colors.cardBorder
+    val title = if (isPrivate) colors.onFilled else colors.ink
+    val detail = if (isPrivate) colors.inboxSubtitle else colors.muted
     val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.heightIn(min = 124.dp).clip(shape).background(colors.surface).border(1.dp, colors.cardBorder, shape)
+        modifier.heightIn(min = 124.dp).clip(shape).background(background).border(1.dp, border, shape)
             .clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            LetterTile(card.letter, 36, 10, 15, swatch.background, swatch.letter, grotesk)
+            LetterTile(
+                card.letter, 36, 10, 15,
+                if (isPrivate) colors.inboxTile else swatch.background,
+                if (isPrivate) colors.onFilled else swatch.letter,
+                grotesk,
+            )
             Text(
                 card.count.toString(),
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = colors.muted),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = detail),
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 card.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink),
+                style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = title),
             )
             Text(
                 card.addedText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
+                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = detail),
             )
         }
         FlowRow(
@@ -419,9 +538,10 @@ private fun GroupCardItem(card: GroupCard, inter: FontFamily, grotesk: FontFamil
             card.sources.forEach { source ->
                 Text(
                     source, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(colors.chipBg)
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(if (isPrivate) colors.inboxTile else colors.chipBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = colors.tileText),
+                    style = TextStyle(fontFamily = inter, fontSize = 11.sp, color = if (isPrivate) colors.inboxSubtitle else colors.tileText),
                 )
             }
         }
@@ -444,10 +564,14 @@ private fun ResultRowItem(row: ResultRow, inter: FontFamily, grotesk: FontFamily
                 row.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.ink),
             )
-            Text(
-                "${row.domain} · ${row.groupLabel}", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "${row.domain} · ${row.groupLabel}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
+                )
+                if (row.isPrivate) PrivateIcon(14.dp, colors.muted)
+            }
         }
     }
 }

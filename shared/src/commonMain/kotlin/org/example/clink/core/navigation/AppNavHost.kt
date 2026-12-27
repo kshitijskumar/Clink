@@ -54,7 +54,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         guardedScreen<HomeRoute>(isShown) { entry ->
             var newGroup by remember { mutableStateOf(false) }
             HomeScreen(
-                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeVisibleLibrary, container.clock, container.linkActions) },
+                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeVisibleLibrary, container.clock, container.linkActions, container.privacyLock, container.unlockPrivateGroups) },
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
                 onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
                 onNewGroup = { newGroup = true },

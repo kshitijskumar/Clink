@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import org.example.clink.core.auth.IdentityVerifier
+import org.example.clink.core.auth.UnlockPrivateGroups
 import org.example.clink.core.url.AutoLockLinkActions
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.db.ClinkDatabase
@@ -39,6 +40,7 @@ class AppContainer(
     val savedLinkStore: SavedLinkStore = SqlDelightSavedLinkStore(database, clock, dispatchers.io)
     val groupStore: GroupStore = SqlDelightGroupStore(database, clock, dispatchers.io)
     val privacyLock = PrivacyLock()
+    val unlockPrivateGroups = UnlockPrivateGroups(privacyLock, identityVerifier)
     val autoLock = AutoLock(privacyLock, CoroutineScope(SupervisorJob() + Dispatchers.Main), awayTime)
     val linkActions: LinkActions = AutoLockLinkActions(linkActions, autoLock)
     val observeVisibleLibrary = ObserveVisibleLibrary(savedLinkStore, groupStore, privacyLock)

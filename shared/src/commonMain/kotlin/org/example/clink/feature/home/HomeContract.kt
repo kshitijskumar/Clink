@@ -12,6 +12,11 @@ data class HomeState(
     val groups: List<GroupCard>,
     val results: List<ResultRow>?,
     val undoMessage: String? = null,
+    val privateGroups: List<GroupCard> = emptyList(),
+    val unlocked: Boolean = false,
+    /** Locked, with a private group to show. */
+    val canUnlock: Boolean = false,
+    val setUpLock: Boolean = false,
 ) {
     companion object {
         val DEFAULT = HomeState(
@@ -37,6 +42,7 @@ data class ResultRow(
     val domain: String,
     val letter: Char,
     val groupLabel: String,
+    val isPrivate: Boolean,
 )
 
 sealed interface HomeIntent {
@@ -49,6 +55,9 @@ sealed interface HomeIntent {
     data object Paused : HomeIntent
     data object UndoTapped : HomeIntent
     data object UndoDismissed : HomeIntent
+    data object UnlockRequested : HomeIntent
+    data object LockNowTapped : HomeIntent
+    data class SetUpLockClosed(val openSettings: Boolean) : HomeIntent
 }
 
 sealed interface HomeEffect {

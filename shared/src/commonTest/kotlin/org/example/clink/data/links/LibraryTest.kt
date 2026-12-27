@@ -67,6 +67,25 @@ class LibraryTest {
     }
 
     @Test
+    fun offersUnlockOnlyWhileLockedWithAPrivateGroup() = runTest {
+        assertTrue(observe().first().offersUnlock)
+        lock.unlock()
+        assertFalse(observe().first().offersUnlock)
+        lock.lock()
+        groups.setPrivate("b", false)
+        assertFalse(observe().first().offersUnlock)
+    }
+
+    @Test
+    fun aDeletedPrivateGroupStillHidesItsLinksButOffersNoUnlock() = runTest {
+        observe().first()
+        groups.delete("b", LinksOnDelete.Delete)
+        val library = observe().first()
+        assertTrue(library.hidesLink("private"))
+        assertFalse(library.offersUnlock)
+    }
+
+    @Test
     fun switchingTheLockEmitsAgain() = runTest {
         val seen = mutableListOf<Boolean>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
