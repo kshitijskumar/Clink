@@ -81,6 +81,6 @@ class InboxViewModel(
         val best = groups.filter { it.id in byGroup }
             .maxWithOrNull(compareBy({ byGroup.getValue(it.id).size }, { byGroup.getValue(it.id).maxOf { l -> l.savedAt } }))
             ?: return null
-        return InboxSuggestion(best.id, best.name, best.colour)
+        return InboxSuggestion(best.id, best.name, best.colour, best.isPrivate)
     }
 }

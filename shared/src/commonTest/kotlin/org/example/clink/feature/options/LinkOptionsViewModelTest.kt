@@ -21,6 +21,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 import kotlin.time.Instant
 import org.example.clink.data.links.observeVisibleLibraryOf
 
@@ -267,6 +269,7 @@ class LinkOptionsViewModelTest {
         val vm = LinkOptionsViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), actions)
         advanceUntilIdle()
         assertEquals("Recipes", vm.state.value.groupName)
+        assertTrue(vm.state.value.isPrivate)
         lock.lock()
         advanceUntilIdle()
         assertEquals(listOf<LinkOptionsEffect>(LinkOptionsEffect.Close), drainEffects(vm))
@@ -280,5 +283,11 @@ class LinkOptionsViewModelTest {
         advanceUntilIdle()
         assertEquals(LinkOptionsState(), vm.state.value)
         assertEquals(listOf<LinkOptionsEffect>(LinkOptionsEffect.Close), drainEffects(vm))
+    }
+
+    @Test
+    fun publicGroupAndInboxAreNotMarkedPrivate() = runTest {
+        assertFalse(newViewModel(link()).state.value.isPrivate)
+        assertFalse(newViewModel(link(groupId = null)).state.value.isPrivate)
     }
 }

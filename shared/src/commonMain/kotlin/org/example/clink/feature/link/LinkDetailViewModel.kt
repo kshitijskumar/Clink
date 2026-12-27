@@ -48,12 +48,14 @@ class LinkDetailViewModel(
                 }
                 val untouched = !state.value.loaded || normalised(state.value.note) == baseline
                 if (untouched) baseline = link.note
+                val group = link.groupId?.let { library.groups.byId(it) }
                 setState {
                     copy(
                         loaded = true,
                         letter = letterOf(link.domain),
                         title = link.title,
-                        groupName = link.groupId?.let { library.groups.byId(it) }?.name ?: INBOX_NAME,
+                        groupName = group?.name ?: INBOX_NAME,
+                        isPrivate = group?.isPrivate == true,
                         sourceApp = link.senderApp,
                         read = link.isRead,
                         savedText = "${savedDate(link.savedAt, timeZone)} · ${if (link.isRead) "Read" else "Unread"}",

@@ -33,10 +33,12 @@ class LinkOptionsViewModel(
                     return@collect
                 }
                 if (closing) return@collect
+                val group = link.groupId?.let { library.groups.byId(it) }
                 setState {
                     copy(
                         loaded = true,
-                        groupName = link.groupId?.let { library.groups.byId(it) }?.name ?: INBOX_NAME,
+                        groupName = group?.name ?: INBOX_NAME,
+                        isPrivate = group?.isPrivate == true,
                         letter = letterOf(link.domain),
                         title = link.title,
                         domain = link.domain,

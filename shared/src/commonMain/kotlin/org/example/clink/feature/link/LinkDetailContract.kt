@@ -6,6 +6,7 @@ data class LinkDetailState(
     val title: String = "",
     val url: String,
     val groupName: String = "",
+    val isPrivate: Boolean = false,
     val sourceApp: String? = null,
     val savedText: String = "",
     val read: Boolean = false,

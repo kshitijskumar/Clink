@@ -3,6 +3,7 @@ package org.example.clink.feature.options
 data class LinkOptionsState(
     val loaded: Boolean = false,
     val groupName: String = "",
+    val isPrivate: Boolean = false,
     val letter: Char = ' ',
     val title: String = "",
     val domain: String = "",

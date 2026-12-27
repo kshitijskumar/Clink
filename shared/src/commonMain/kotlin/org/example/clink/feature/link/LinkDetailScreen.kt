@@ -50,6 +50,7 @@ import clink.shared.generated.resources.ic_back
 import clink.shared.generated.resources.ic_chevron_right
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
+import org.example.clink.core.ui.PrivateIcon
 import org.jetbrains.compose.resources.vectorResource
 
 
@@ -134,7 +135,7 @@ fun LinkDetailScreen(
             val cardShape = RoundedCornerShape(14.dp)
             Column(Modifier.fillMaxWidth().clip(cardShape).background(colors.surface).border(1.dp, colors.cardBorder, cardShape)) {
                 InfoRow(
-                    "Group", state.groupName, 48, true, inter, bold = true,
+                    "Group", state.groupName, 48, true, inter, bold = true, isPrivate = state.isPrivate,
                     onClick = { onIntent(LinkDetailIntent.GroupTapped) },
                 )
                 state.sourceApp?.let { InfoRow("Shared from", it, 44, true, inter) }
@@ -166,7 +167,7 @@ fun LinkDetailScreen(
 @Composable
 private fun InfoRow(
     label: String, value: String, height: Int, divider: Boolean, inter: FontFamily, bold: Boolean = false,
-    onClick: (() -> Unit)? = null,
+    isPrivate: Boolean = false, onClick: (() -> Unit)? = null,
 ) {
     val colors = ClinkTheme.colors
     Row(
@@ -184,6 +185,7 @@ private fun InfoRow(
                     fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
                 ),
             )
+            if (isPrivate) PrivateIcon(14.dp, colors.muted)
             if (onClick != null) {
                 Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
             }

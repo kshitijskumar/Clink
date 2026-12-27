@@ -25,6 +25,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.time.Instant
 import org.example.clink.data.links.observeVisibleLibraryOf
@@ -422,6 +424,7 @@ class LinkDetailViewModelTest {
         val vm = privatePage()
         assertEquals("Some title", vm.state.value.title)
         assertEquals("Recipes", vm.state.value.groupName)
+        assertTrue(vm.state.value.isPrivate)
     }
 
     @Test
@@ -507,12 +510,18 @@ class LinkDetailViewModelTest {
 
     @Test
     fun movingToAPrivateGroupWhileUnlockedKeepsThePage() = runTest {
-        val vm = privatePage()
         groupStore.setPrivate("games", true)
+        lock.unlock()
+        store.links.value = listOf(link())
+        val vm = LinkDetailViewModel(url, store, observeVisibleLibraryOf(store, groupStore, lock), TimeZone.UTC, actions)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.isPrivate)
         store.move(url, "games")
         advanceUntilIdle()
         assertEquals("Games", vm.state.value.groupName)
+        assertTrue(vm.state.value.isPrivate)
         assertEquals("Some title", vm.state.value.title)
+        assertEquals(emptyList(), drainEffects(vm))
     }
 
     @Test
