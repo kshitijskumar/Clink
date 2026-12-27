@@ -611,6 +611,24 @@ class ShareSheetViewModelTest {
     }
 
     @Test
+    fun screenOffCancelsARunningCheck() = runTest {
+        groupStore.setPrivate("recipes", true)
+        val answer = CompletableDeferred<Boolean>()
+        verifier.pending = answer
+        val vm = unlockedSheet()
+        send(vm, ShareSheetIntent.ScreenTurnedOff)
+        assertFalse(vm.state.value.checking)
+        answer.complete(true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.showLockedChip)
+        assertEquals(listOf("dev-reads", "games"), vm.groupIds())
+
+        verifier.pending = null
+        send(vm, ShareSheetIntent.UnlockTapped)
+        assertEquals(listOf("dev-reads", "games", "recipes"), vm.groupIds())
+    }
+
+    @Test
     fun sheetStaysWhenHiddenOnlyWhileTheCheckRuns() = runTest {
         groupStore.setPrivate("recipes", true)
         val answer = CompletableDeferred<Boolean>()

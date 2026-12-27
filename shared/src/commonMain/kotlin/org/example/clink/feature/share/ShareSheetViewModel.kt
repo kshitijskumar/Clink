@@ -50,7 +50,12 @@ class ShareSheetViewModel(
                 setState { copy(awaitingSettings = true) }
                 unlock.openScreenLockSettings()
             }
-            ShareSheetIntent.ScreenTurnedOff -> sheetLock.lock()
+            ShareSheetIntent.ScreenTurnedOff -> {
+                // A yes still on its way must not unlock the sheet after this.
+                checkJob?.cancel()
+                sheetLock.lock()
+                setState { copy(checking = false) }
+            }
             ShareSheetIntent.Resumed -> setState { copy(awaitingSettings = false) }
             is ShareSheetIntent.Reshared -> startOver(intent.content)
         }
