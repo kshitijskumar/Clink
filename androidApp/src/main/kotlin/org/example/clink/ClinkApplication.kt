@@ -1,7 +1,11 @@
 package org.example.clink
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import org.example.clink.core.auth.AndroidIdentityVerifier
 import org.example.clink.core.auth.ForegroundActivityTracker
 import org.example.clink.core.di.AppContainer
@@ -21,5 +25,15 @@ class ClinkApplication : Application() {
             AndroidLinkActions(this, ComponentName(this, ShareActivity::class.java)),
             AndroidIdentityVerifier(this) { tracker.current },
         )
+        registerActivityLifecycleCallbacks(LockLifecycle(container.autoLock))
+        lockWhenScreenTurnsOff()
+    }
+
+    private fun lockWhenScreenTurnsOff() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = container.autoLock.screenTurnedOff()
+        }
+        // Screen on too: a background process can get the screen-off broadcast late, or not at all.
+        registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
     }
 }
