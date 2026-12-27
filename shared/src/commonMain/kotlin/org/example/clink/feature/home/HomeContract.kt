@@ -16,7 +16,6 @@ data class HomeState(
     val unlocked: Boolean = false,
     /** Locked, with a private group to show. */
     val canUnlock: Boolean = false,
-    val setUpLock: Boolean = false,
 ) {
     companion object {
         val DEFAULT = HomeState(
@@ -57,11 +56,12 @@ sealed interface HomeIntent {
     data object UndoDismissed : HomeIntent
     data object UnlockRequested : HomeIntent
     data object LockNowTapped : HomeIntent
-    data class SetUpLockClosed(val openSettings: Boolean) : HomeIntent
+    data object ScreenLockSettingsTapped : HomeIntent
 }
 
 sealed interface HomeEffect {
     data class ShowMessage(val text: String) : HomeEffect
     data object OpenInbox : HomeEffect
     data object OpenNewGroup : HomeEffect
+    data object OpenSetUpLock : HomeEffect
 }

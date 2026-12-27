@@ -74,7 +74,6 @@ import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
 import org.example.clink.core.ui.PrivateIcon
-import org.example.clink.core.ui.SetUpLockSheet
 
 @Composable
 fun HomeScreen(
@@ -82,6 +81,7 @@ fun HomeScreen(
     onOpenGroup: (String) -> Unit,
     onOpenInbox: () -> Unit,
     onNewGroup: () -> Unit,
+    onSetUpLock: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -95,6 +95,7 @@ fun HomeScreen(
             is HomeEffect.ShowMessage -> showMessage(it.text)
             HomeEffect.OpenInbox -> onOpenInbox()
             HomeEffect.OpenNewGroup -> onNewGroup()
+            HomeEffect.OpenSetUpLock -> onSetUpLock()
         }
     }
 
@@ -130,8 +131,6 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { UndoSnackbar(it, inter) }
     }
-
-    if (state.setUpLock) SetUpLockSheet { openSettings -> viewModel.onIntent(HomeIntent.SetUpLockClosed(openSettings)) }
 }
 
 @Composable

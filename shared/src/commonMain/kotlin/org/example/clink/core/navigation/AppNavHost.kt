@@ -22,6 +22,7 @@ import androidx.navigation.toRoute
 import kotlinx.datetime.TimeZone
 import org.example.clink.core.di.AppContainer
 import org.example.clink.core.mvi.rememberSheetViewModel
+import org.example.clink.core.ui.SetUpLockSheet
 import org.example.clink.feature.deletegroup.DeleteGroupSheet
 import org.example.clink.feature.deletegroup.DeleteGroupViewModel
 import org.example.clink.feature.group.GroupDetailIntent
@@ -32,6 +33,7 @@ import org.example.clink.feature.group.GroupDetailViewModel
 import org.example.clink.feature.groupsheet.GroupSheet
 import org.example.clink.feature.groupsheet.GroupSheetMode
 import org.example.clink.feature.groupsheet.GroupSheetViewModel
+import org.example.clink.feature.home.HomeIntent
 import org.example.clink.feature.home.HomeRoute
 import org.example.clink.feature.home.HomeScreen
 import org.example.clink.feature.home.HomeViewModel
@@ -53,11 +55,14 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
     NavHost(nav, startDestination = HomeRoute) {
         guardedScreen<HomeRoute>(isShown) { entry ->
             var newGroup by remember { mutableStateOf(false) }
+            var setUpLock by remember { mutableStateOf(false) }
+            val home = viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeVisibleLibrary, container.clock, container.linkActions, container.privacyLock, container.unlockPrivateGroups) }
             HomeScreen(
-                viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeVisibleLibrary, container.clock, container.linkActions, container.privacyLock, container.unlockPrivateGroups) },
+                home,
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
                 onOpenInbox = { if (entry.isResumed()) nav.navigate(InboxRoute) },
                 onNewGroup = { newGroup = true },
+                onSetUpLock = { setUpLock = true },
                 showMessage = showMessage,
             )
             if (newGroup) {
@@ -71,6 +76,12 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                         if (entry.isResumed()) nav.navigate(GroupDetailRoute(it))
                     },
                 )
+            }
+            if (setUpLock) {
+                SetUpLockSheet { openSettings ->
+                    setUpLock = false
+                    if (openSettings) home.onIntent(HomeIntent.ScreenLockSettingsTapped)
+                }
             }
         }
         guardedScreen<GroupDetailRoute>(isShown) { entry ->

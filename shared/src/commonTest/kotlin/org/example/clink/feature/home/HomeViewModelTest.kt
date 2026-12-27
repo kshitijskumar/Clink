@@ -716,43 +716,26 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun withoutAScreenLockTheSetUpSheetShows() = runTest {
+    fun withoutAScreenLockTheSetUpSheetOpensAndNothingIsAsked() = runTest {
         val vm = resumedWithPrivateLibrary()
         verifier.setUp = false
+        val effects = mutableListOf<HomeEffect>()
+        val job = launch { vm.effects.collect { effects += it } }
 
         send(vm, HomeIntent.UnlockRequested)
 
-        assertTrue(vm.state.value.setUpLock)
+        assertEquals(listOf<HomeEffect>(HomeEffect.OpenSetUpLock), effects)
         assertEquals(0, verifier.confirmCalls)
-        store.links.value = store.links.value + link("new", "games")
-        advanceUntilIdle()
-        assertTrue(vm.state.value.setUpLock)
-    }
-
-    @Test
-    fun closingTheSetUpSheetOpensSettingsOnlyWhenAsked() = runTest {
-        val vm = resumedWithPrivateLibrary()
-        verifier.setUp = false
-        send(vm, HomeIntent.UnlockRequested)
-
-        send(vm, HomeIntent.SetUpLockClosed(openSettings = false))
-
-        assertFalse(vm.state.value.setUpLock)
         assertEquals(0, verifier.settingsCalls)
-        send(vm, HomeIntent.UnlockRequested)
-        send(vm, HomeIntent.SetUpLockClosed(openSettings = true))
-        assertFalse(vm.state.value.setUpLock)
-        assertEquals(1, verifier.settingsCalls)
+        assertNull(lock.session.value)
+        job.cancel()
     }
 
     @Test
-    fun aSecondCloseOfTheSetUpSheetDoesNothing() = runTest {
+    fun tappingScreenLockSettingsOpensThem() = runTest {
         val vm = resumedWithPrivateLibrary()
-        verifier.setUp = false
-        send(vm, HomeIntent.UnlockRequested)
 
-        send(vm, HomeIntent.SetUpLockClosed(openSettings = true))
-        send(vm, HomeIntent.SetUpLockClosed(openSettings = true))
+        send(vm, HomeIntent.ScreenLockSettingsTapped)
 
         assertEquals(1, verifier.settingsCalls)
     }
@@ -847,7 +830,7 @@ class HomeViewModelTest {
         lock.unlock()
         val vm = resumedWithPrivateLibrary()
         val effects = mutableListOf<HomeEffect>()
-        backgroundScope.launch { vm.effects.collect { effects += it } }
+        val job = launch { vm.effects.collect { effects += it } }
 
         send(vm, HomeIntent.LockNowTapped)
 
@@ -855,6 +838,7 @@ class HomeViewModelTest {
         assertFalse(vm.state.value.unlocked)
         assertEquals(emptyList(), vm.state.value.privateGroups)
         assertEquals(emptyList(), effects)
+        job.cancel()
     }
 
     @Test

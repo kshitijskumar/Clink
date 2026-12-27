@@ -78,10 +78,7 @@ class HomeViewModel(
             HomeIntent.UndoDismissed -> endUndo()
             HomeIntent.UnlockRequested -> if (resumed && state.value.canUnlock && !checking) unlockPrivateGroups()
             HomeIntent.LockNowTapped -> lock.lock()
-            is HomeIntent.SetUpLockClosed -> if (state.value.setUpLock) {
-                setState { copy(setUpLock = false) }
-                if (intent.openSettings) unlock.openScreenLockSettings()
-            }
+            HomeIntent.ScreenLockSettingsTapped -> unlock.openScreenLockSettings()
             HomeIntent.UndoTapped -> {
                 val deleted = pending ?: return
                 endUndo()
@@ -99,7 +96,7 @@ class HomeViewModel(
     private suspend fun unlockPrivateGroups() {
         checking = true
         try {
-            if (unlock() == UnlockResult.NeedsScreenLock) setState { copy(setUpLock = true) }
+            if (unlock() == UnlockResult.NeedsScreenLock) sendEffect(HomeEffect.OpenSetUpLock)
         } finally {
             checking = false
         }
@@ -107,7 +104,7 @@ class HomeViewModel(
 
     private fun refresh(query: String = state.value.query) {
         val library = library ?: return
-        setState { deriveState(library, query, clock.now()).copy(undoMessage = undoMessage, setUpLock = setUpLock) }
+        setState { deriveState(library, query, clock.now()).copy(undoMessage = undoMessage) }
     }
 
     private fun endUndo() {
