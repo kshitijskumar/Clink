@@ -12,8 +12,8 @@ import org.example.clink.core.url.AutoLockLinkActions
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.db.ClinkDatabase
 import org.example.clink.data.links.AutoLock
-import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.GroupUndoHolder
 import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLinkStore
@@ -45,5 +45,5 @@ class AppContainer(
     val linkActions: LinkActions = AutoLockLinkActions(linkActions, autoLock)
     val observeVisibleLibrary = ObserveVisibleLibrary(savedLinkStore, groupStore, privacyLock)
     val random: Random = Random.Default
-    val deletedGroups = DeletedGroupHolder(privacyLock)
+    val groupUndos = GroupUndoHolder(privacyLock)
 }

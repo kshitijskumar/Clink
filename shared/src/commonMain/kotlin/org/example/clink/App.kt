@@ -10,10 +10,10 @@ import org.example.clink.core.navigation.AppNavHost
 import org.example.clink.core.ui.ClinkTheme
 
 @Composable
-fun App(container: AppContainer, showMessage: (String) -> Unit) {
+fun App(container: AppContainer, showMessage: (String) -> Unit, showLongMessage: (String) -> Unit) {
     ClinkTheme {
         Box(Modifier.fillMaxSize().background(ClinkTheme.colors.screenBg)) {
-            AppNavHost(container, showMessage)
+            AppNavHost(container, showMessage, showLongMessage)
         }
     }
 }

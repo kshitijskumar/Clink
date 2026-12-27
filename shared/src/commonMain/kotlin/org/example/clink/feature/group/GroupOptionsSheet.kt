@@ -34,6 +34,9 @@ import clink.shared.generated.resources.ic_edit
 import kotlinx.coroutines.launch
 import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
+import org.example.clink.core.ui.PRIVATE_ON_SUBTITLE
+import org.example.clink.core.ui.PrivateIcon
+import org.example.clink.core.ui.PrivateSwitchRow
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -43,6 +46,7 @@ internal fun GroupOptionsSheet(
     header: GroupHeader,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onPrivateChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -81,10 +85,14 @@ internal fun GroupOptionsSheet(
             ) {
                 LetterTile(header.letter, 44, 10, 16, swatch.background, swatch.letter, grotesk)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.ink),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.ink),
+                        )
+                        if (header.isPrivate) PrivateIcon(16.dp, colors.ink)
+                    }
                     Text(
                         header.countText,
                         style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
@@ -105,6 +113,16 @@ internal fun GroupOptionsSheet(
                 card, Res.drawable.ic_edit, "Rename & change colour",
                 TextStyle(fontFamily = inter, fontSize = 15.sp, color = colors.ink),
             ) { hideThen(onRename) }
+            // The sheet stays: it goes with the page on success, and is still needed after a refused check.
+            PrivateSwitchRow(
+                checked = header.isPrivate,
+                subtitle = if (header.isPrivate) {
+                    PRIVATE_ON_SUBTITLE
+                } else {
+                    "Hide it from Home · open it with your fingerprint, face or screen lock"
+                },
+                onChange = onPrivateChange,
+            )
             OptionCard(
                 card, Res.drawable.ic_delete, "Delete group",
                 TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.deleteRed),

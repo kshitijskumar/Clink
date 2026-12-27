@@ -16,6 +16,7 @@ data class GroupHeader(
     val linkCount: Int,
     val unreadCount: Int,
     val summary: String,
+    val isPrivate: Boolean,
 )
 
 data class GroupDetailState(
@@ -32,6 +33,8 @@ sealed interface GroupDetailIntent {
     data object MoreTapped : GroupDetailIntent
     data object RenameTapped : GroupDetailIntent
     data object DeleteTapped : GroupDetailIntent
+    data class PrivateSwitched(val on: Boolean) : GroupDetailIntent
+    data object ScreenLockSettingsTapped : GroupDetailIntent
     data object Resumed : GroupDetailIntent
     data object Paused : GroupDetailIntent
 }
@@ -43,4 +46,7 @@ sealed interface GroupDetailEffect {
     data class OpenEditGroup(val groupId: String) : GroupDetailEffect
     data object OpenDeleteGroup : GroupDetailEffect
     data object Close : GroupDetailEffect
+    data object OpenSetUpLock : GroupDetailEffect
+    data class ShowLongMessage(val text: String) : GroupDetailEffect
+    data object GoHome : GroupDetailEffect
 }

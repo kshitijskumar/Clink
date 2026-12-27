@@ -45,7 +45,7 @@ import org.example.clink.feature.link.LinkDetailScreen
 import org.example.clink.feature.link.LinkDetailViewModel
 
 @Composable
-fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
+fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit, showLongMessage: (String) -> Unit) {
     val nav = rememberNavController()
     val guard = viewModel { HistoryGuardViewModel(container.observeVisibleLibrary) }
     val guardState = guard.state.collectAsStateWithLifecycle()
@@ -56,7 +56,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
         guardedScreen<HomeRoute>(isShown) { entry ->
             var newGroup by remember { mutableStateOf(false) }
             var setUpLock by remember { mutableStateOf(false) }
-            val home = viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.deletedGroups, container.observeVisibleLibrary, container.clock, container.linkActions, container.privacyLock, container.unlockPrivateGroups) }
+            val home = viewModel { HomeViewModel(container.savedLinkStore, container.groupStore, container.groupUndos, container.observeVisibleLibrary, container.clock, container.linkActions, container.privacyLock, container.unlockPrivateGroups) }
             HomeScreen(
                 home,
                 onOpenGroup = { if (entry.isResumed()) nav.navigate(GroupDetailRoute(it)) },
@@ -90,7 +90,8 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             var groupOptions by remember { mutableStateOf(false) }
             var editGroup by remember { mutableStateOf<String?>(null) }
             var deleteGroup by remember { mutableStateOf(false) }
-            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeVisibleLibrary, container.deletedGroups, container.clock, container.linkActions) }
+            var setUpLock by remember { mutableStateOf(false) }
+            val detail = viewModel { GroupDetailViewModel(id, container.savedLinkStore, container.observeVisibleLibrary, container.groupUndos, container.clock, container.linkActions, container.groupStore, container.unlockPrivateGroups) }
             GroupDetailScreen(
                 detail,
                 onBack = { if (entry.isResumed()) nav.popBackStack() },
@@ -98,7 +99,16 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                 onOpenGroupOptions = { groupOptions = true },
                 onEditGroup = { groupOptions = false; editGroup = it },
                 onDeleteGroup = { groupOptions = false; deleteGroup = true },
+                onSetUpLock = { setUpLock = true },
+                onGoHome = {
+                    // Not isResumed(): the answer from a PIN screen can arrive just before the page resumes.
+                    if (nav.currentBackStackEntry?.id == entry.id) {
+                        groupOptions = false
+                        nav.navigate(HomeRoute) { popUpTo<HomeRoute> { inclusive = true } }
+                    }
+                },
                 showMessage = showMessage,
+                showLongMessage = showLongMessage,
             )
             LinkSheetHost(
                 sheet, { sheet = it }, container, showMessage,
@@ -110,6 +120,7 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
                     header,
                     onRename = { detail.onIntent(GroupDetailIntent.RenameTapped) },
                     onDelete = { detail.onIntent(GroupDetailIntent.DeleteTapped) },
+                    onPrivateChange = { detail.onIntent(GroupDetailIntent.PrivateSwitched(it)) },
                     onDismiss = { groupOptions = false },
                 )
             }
@@ -126,11 +137,17 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit) {
             if (deleteGroup) {
                 DeleteGroupSheet(
                     rememberSheetViewModel(id) {
-                        DeleteGroupViewModel(id, container.observeVisibleLibrary, container.groupStore, container.deletedGroups)
+                        DeleteGroupViewModel(id, container.observeVisibleLibrary, container.groupStore, container.groupUndos)
                     },
                     onClose = { deleteGroup = false },
                     onDeleted = { deleteGroup = false },
                 )
+            }
+            if (setUpLock) {
+                SetUpLockSheet { openSettings ->
+                    setUpLock = false
+                    if (openSettings) detail.onIntent(GroupDetailIntent.ScreenLockSettingsTapped)
+                }
             }
         }
         guardedScreen<InboxRoute>(isShown) { entry ->
