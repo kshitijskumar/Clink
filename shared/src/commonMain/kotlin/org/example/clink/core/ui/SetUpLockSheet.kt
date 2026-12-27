@@ -55,14 +55,20 @@ fun SetUpLockSheet(onClose: (openSettings: Boolean) -> Unit) {
     val close = { openSettings: Boolean ->
         if (!closing) {
             closing = true
-            scope.launch { sheetState.hide() }.invokeOnCompletion { onClose(openSettings) }
+            // A hide that was cut short, as when the sheet leaves the screen, must not open the settings.
+            scope.launch { sheetState.hide() }.invokeOnCompletion { cause -> onClose(openSettings && cause == null) }
         }
     }
 
     val colors = ClinkTheme.colors
     val fonts = ClinkTheme.fonts
     ModalBottomSheet(
-        onDismissRequest = { if (!closing) onClose(false) },
+        onDismissRequest = {
+            if (!closing) {
+                closing = true
+                onClose(false)
+            }
+        },
         sheetState = sheetState,
         containerColor = colors.sheetBg,
         contentColor = colors.ink,
