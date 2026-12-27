@@ -87,11 +87,17 @@ class GroupDetailViewModel(
         switching = true
         // Unlock before writing: a private page while locked would be taken off the history.
         if (on) {
-            val result = unlock()
-            if (result != UnlockResult.Unlocked) {
-                switching = false
-                if (result == UnlockResult.NeedsScreenLock) sendEffect(GroupDetailEffect.OpenSetUpLock)
-                return
+            when (unlock()) {
+                UnlockResult.Unlocked -> Unit
+                UnlockResult.Refused -> {
+                    switching = false
+                    return
+                }
+                UnlockResult.NeedsScreenLock -> {
+                    switching = false
+                    sendEffect(GroupDetailEffect.OpenSetUpLock)
+                    return
+                }
             }
         }
         try {
