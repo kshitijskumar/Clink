@@ -8,6 +8,7 @@ data class DeleteGroupState(
     /** null = the group is empty, so there is nothing to ask. */
     val question: String? = null,
     val deleteLinksHint: String? = null,
+    val moveLinksHint: String = "",
     val choice: LinksOnDelete = LinksOnDelete.MoveToInbox,
     val confirmLabel: String = "Delete",
     /** The delete is running: the buttons are disabled. */

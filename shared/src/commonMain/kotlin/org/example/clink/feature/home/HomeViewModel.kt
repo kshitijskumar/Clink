@@ -13,9 +13,9 @@ import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.letterOf
 import org.example.clink.core.ui.relativeTime
 import org.example.clink.core.ui.linksText
-import org.example.clink.data.links.DeletedGroup
-import org.example.clink.data.links.DeletedGroupHolder
 import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.GroupUndo
+import org.example.clink.data.links.GroupUndoHolder
 import org.example.clink.data.links.Library
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
@@ -29,7 +29,7 @@ import kotlin.time.Instant
 class HomeViewModel(
     private val store: SavedLinkStore,
     private val groupStore: GroupStore,
-    private val deletedGroups: DeletedGroupHolder,
+    private val groupUndos: GroupUndoHolder,
     private val observeVisibleLibrary: ObserveVisibleLibrary,
     private val clock: Clock,
     private val actions: LinkActions,
@@ -41,7 +41,7 @@ class HomeViewModel(
 
     private var library: Library? = null
     private var resumed = false
-    private var pending: DeletedGroup? = null
+    private var pending: GroupUndo? = null
     private var checking = false
 
     init {
@@ -65,9 +65,9 @@ class HomeViewModel(
             HomeIntent.NewGroupTapped -> if (resumed) sendEffect(HomeEffect.OpenNewGroup)
             HomeIntent.Resumed -> {
                 resumed = true
-                deletedGroups.take()?.let { deleted ->
-                    pending = deleted
-                    setState { copy(undoMessage = undoText(deleted)) }
+                groupUndos.take()?.let { undo ->
+                    pending = undo
+                    setState { copy(undoMessage = undoText(undo)) }
                 }
                 refresh()
             }
@@ -80,14 +80,17 @@ class HomeViewModel(
             HomeIntent.LockNowTapped -> lock.lock()
             HomeIntent.ScreenLockSettingsTapped -> unlock.openScreenLockSettings()
             HomeIntent.UndoTapped -> {
-                val deleted = pending ?: return
+                val undo = pending ?: return
                 endUndo()
                 try {
-                    groupStore.restore(deleted)
+                    when (undo) {
+                        is GroupUndo.Delete -> groupStore.restore(undo.deleted)
+                        is GroupUndo.MakePublic -> groupStore.setPrivate(undo.group.id, true)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // A failed Undo leaves the delete in place.
+                    // A failed Undo leaves the change in place.
                 }
             }
         }
@@ -112,13 +115,18 @@ class HomeViewModel(
         setState { copy(undoMessage = null) }
     }
 
-    private fun undoText(deleted: DeletedGroup): String {
-        val name = deleted.group.name
-        val count = deleted.links.size
-        return when {
-            count == 0 -> "$name deleted"
-            deleted.linksOnDelete == LinksOnDelete.MoveToInbox -> "$name deleted · ${linksText(count)} moved to Inbox"
-            else -> "$name deleted · ${linksText(count)} deleted"
+    private fun undoText(undo: GroupUndo): String {
+        val name = undo.group.name
+        return when (undo) {
+            is GroupUndo.MakePublic -> "$name is back on Home"
+            is GroupUndo.Delete -> {
+                val count = undo.deleted.links.size
+                when {
+                    count == 0 -> "$name deleted"
+                    undo.deleted.linksOnDelete == LinksOnDelete.MoveToInbox -> "$name deleted · ${linksText(count)} moved to Inbox"
+                    else -> "$name deleted · ${linksText(count)} deleted"
+                }
+            }
         }
     }
 

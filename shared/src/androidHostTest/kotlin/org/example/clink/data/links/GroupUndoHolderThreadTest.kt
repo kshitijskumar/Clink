@@ -4,22 +4,16 @@ import java.util.concurrent.CyclicBarrier
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertNull
-import kotlin.time.Instant
 
-class DeletedGroupHolderThreadTest {
+class GroupUndoHolderThreadTest {
     @Test
     fun privateOfferRacingLockNeverComesBack() {
-        val deleted = DeletedGroup(
-            LinkGroup("p", "p", GroupColour.Blue, isPrivate = true),
-            Instant.fromEpochMilliseconds(0),
-            LinksOnDelete.MoveToInbox,
-            emptyList(),
-        )
+        val undo = GroupUndo.MakePublic(LinkGroup("p", "p", GroupColour.Blue, isPrivate = true))
         repeat(5_000) { attempt ->
             val lock = PrivacyLock().apply { unlock() }
-            val holder = DeletedGroupHolder(lock)
+            val holder = GroupUndoHolder(lock)
             val start = CyclicBarrier(2)
-            val offering = thread { start.await(); holder.offer(deleted) }
+            val offering = thread { start.await(); holder.offer(undo) }
             val locking = thread { start.await(); lock.lock() }
             offering.join()
             locking.join()

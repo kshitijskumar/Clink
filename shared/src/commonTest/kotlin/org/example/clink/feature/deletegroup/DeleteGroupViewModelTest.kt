@@ -17,7 +17,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.example.clink.data.links.DeletedGroup
-import org.example.clink.data.links.DeletedGroupHolder
+import org.example.clink.data.links.GroupUndo
+import org.example.clink.data.links.GroupUndoHolder
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
@@ -55,7 +56,7 @@ class DeleteGroupViewModelTest {
     private val groupStore = FakeGroupStore()
     private val links = LinksOnlyStore()
     private val lock = PrivacyLock()
-    private val holder = DeletedGroupHolder(lock)
+    private val holder = GroupUndoHolder(lock)
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -138,7 +139,7 @@ class DeleteGroupViewModelTest {
             send(vm, DeleteGroupIntent.Confirm)
             assertEquals(listOf("recipes" to mode), groupStore.deleteCalls)
             assertEquals("recipes", holder.pending.first()?.group?.id)
-            assertEquals(mode, holder.pending.first()?.linksOnDelete)
+            assertEquals(mode, (holder.pending.first() as? GroupUndo.Delete)?.deleted?.linksOnDelete)
             assertEquals(listOf<DeleteGroupEffect>(DeleteGroupEffect.Deleted), effectsOf(vm))
         }
     }
@@ -317,5 +318,18 @@ class DeleteGroupViewModelTest {
         advanceUntilIdle()
         assertEquals(1, groupStore.deleteCalls.size)
         assertNull(holder.pending.first())
+    }
+
+    @Test
+    fun theMoveToInboxHintSaysWhenPrivateLinksWillShow() = runTest {
+        assertEquals("Only the group goes. You can re-sort the links later.", newViewModel().state.value.moveLinksHint)
+
+        lock.unlock()
+        groupStore.setPrivate("recipes", true)
+
+        assertEquals(
+            "Only the group goes. Its links will show in the Inbox, even while locked.",
+            newViewModel().state.value.moveLinksHint,
+        )
     }
 }

@@ -25,6 +25,7 @@ class MainActivity : FragmentActivity() {
             App(
                 (application as ClinkApplication).container,
                 showMessage = { Toast.makeText(applicationContext, it, Toast.LENGTH_SHORT).show() },
+                showLongMessage = { Toast.makeText(applicationContext, it, Toast.LENGTH_LONG).show() },
             )
         }
     }
@@ -41,5 +42,6 @@ fun AppAndroidPreview() {
             AndroidIdentityVerifier(context) { null },
         ),
         showMessage = {},
+        showLongMessage = {},
     )
 }

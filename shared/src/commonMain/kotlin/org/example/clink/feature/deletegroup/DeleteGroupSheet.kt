@@ -94,7 +94,7 @@ fun DeleteGroupSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OptionCard(
                         "Move links to Inbox",
-                        "Only the group goes. You can re-sort the links later.",
+                        state.moveLinksHint,
                         state.choice == LinksOnDelete.MoveToInbox,
                         !state.busy,
                         inter,

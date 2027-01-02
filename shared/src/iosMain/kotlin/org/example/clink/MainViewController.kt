@@ -19,12 +19,14 @@ fun MainViewController(): UIViewController {
         IosLinkActions { controller },
         IosIdentityVerifier(),
     )
+    // An alert waits for the user, so short and long messages look the same.
+    val showAlert: (String) -> Unit = { text ->
+        val alert = UIAlertController.alertControllerWithTitle(text, null, UIAlertControllerStyleAlert)
+        alert.addAction(UIAlertAction.actionWithTitle("OK", UIAlertActionStyleDefault, null))
+        controller.presentViewController(alert, animated = true, completion = null)
+    }
     controller = ComposeUIViewController {
-        App(container, showMessage = { text ->
-            val alert = UIAlertController.alertControllerWithTitle(text, null, UIAlertControllerStyleAlert)
-            alert.addAction(UIAlertAction.actionWithTitle("OK", UIAlertActionStyleDefault, null))
-            controller.presentViewController(alert, animated = true, completion = null)
-        })
+        App(container, showMessage = showAlert, showLongMessage = showAlert)
     }
     return controller
 }
