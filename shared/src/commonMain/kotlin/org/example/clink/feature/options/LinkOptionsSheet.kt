@@ -41,6 +41,7 @@ import clink.shared.generated.resources.ic_share
 import clink.shared.generated.resources.ic_unread
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
+import org.example.clink.core.ui.PrivateIcon
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.vectorResource
 
@@ -115,11 +116,16 @@ fun LinkOptionsSheet(
                     )
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        state.groupName,
-                        maxLines = 1,
-                        style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = colors.muted),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            state.groupName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = colors.muted),
+                        )
+                        if (state.isPrivate) PrivateIcon(14.dp, colors.muted)
+                    }
                     Text(
                         state.title,
                         maxLines = 2,

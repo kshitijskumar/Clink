@@ -17,6 +17,8 @@ internal const val INBOX_NAME = "Inbox"
 
 internal fun movedMessage(name: String) = "Moved to $name"
 
+internal fun privateMessage(name: String) = "$name is private. Pull down on Home to open it."
+
 internal fun linksText(count: Int) = if (count == 1) "1 link" else "$count links"
 
 private val SavedDateFormat = LocalDate.Format {

@@ -40,6 +40,8 @@ kotlin {
     }
     sourceSets {
         androidMain.dependencies {
+            api(libs.androidx.fragment)
+            implementation(libs.androidx.biometric)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
             implementation(libs.kotlinx.coroutines.android)

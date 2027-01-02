@@ -24,14 +24,18 @@ class SqlDelightGroupStore(
     override fun watchAll(): Flow<List<LinkGroup>> =
         queries.selectAll().asFlow().mapToList(io).map { rows -> rows.map { it.toLinkGroup() } }
 
-    override suspend fun create(name: String, colour: GroupColour): String = withContext(io) {
+    override suspend fun create(name: String, colour: GroupColour, isPrivate: Boolean): String = withContext(io) {
         val id = Uuid.random().toString()
-        queries.insert(id, name, colour.name, clock.now().toEpochMilliseconds())
+        queries.insert(id, name, colour.name, clock.now().toEpochMilliseconds(), isPrivate)
         id
     }
 
     override suspend fun update(id: String, name: String, colour: GroupColour) {
         withContext(io) { queries.update(name = name, colour = colour.name, id = id) }
+    }
+
+    override suspend fun setPrivate(id: String, isPrivate: Boolean) {
+        withContext(io) { queries.setPrivateById(isPrivate = isPrivate, id = id) }
     }
 
     override suspend fun delete(id: String, linksOnDelete: LinksOnDelete): DeletedGroup? = withContext(io) {
@@ -51,7 +55,9 @@ class SqlDelightGroupStore(
         withContext(io) {
             database.transaction {
                 val group = deleted.group
-                queries.insert(group.id, group.name, group.colour.name, deleted.createdAt.toEpochMilliseconds())
+                queries.insert(
+                    group.id, group.name, group.colour.name, deleted.createdAt.toEpochMilliseconds(), group.isPrivate,
+                )
                 when (deleted.linksOnDelete) {
                     LinksOnDelete.MoveToInbox -> deleted.links.forEach {
                         linkQueries.regroup(groupId = group.id, url = it.url)
@@ -67,5 +73,5 @@ class SqlDelightGroupStore(
         }
     }
 
-    private fun GroupEntity.toLinkGroup() = LinkGroup(id, name, GroupColour.valueOf(colour))
+    private fun GroupEntity.toLinkGroup() = LinkGroup(id, name, GroupColour.valueOf(colour), isPrivate)
 }

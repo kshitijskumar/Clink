@@ -1,17 +1,25 @@
 package org.example.clink.feature.group
 
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.example.clink.core.auth.UnlockPrivateGroups
+import org.example.clink.core.auth.UnlockResult
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.OPEN_FAILED_MESSAGE
 import org.example.clink.core.ui.groupMark
 import org.example.clink.core.ui.linkRow
 import org.example.clink.core.ui.linksText
+import org.example.clink.core.ui.privateMessage
 import org.example.clink.core.url.LinkActions
-import org.example.clink.data.links.DeletedGroupHolder
+import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.GroupUndo
+import org.example.clink.data.links.GroupUndoHolder
+import org.example.clink.data.links.Library
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.ObserveGroups
+import org.example.clink.data.links.ObserveVisibleLibrary
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import org.example.clink.data.links.byId
@@ -21,28 +29,31 @@ import kotlin.time.Instant
 class GroupDetailViewModel(
     private val groupId: String,
     private val store: SavedLinkStore,
-    private val observeGroups: ObserveGroups,
-    private val deletedGroups: DeletedGroupHolder,
+    private val observeVisibleLibrary: ObserveVisibleLibrary,
+    private val groupUndos: GroupUndoHolder,
     private val clock: Clock,
     private val actions: LinkActions,
+    private val groupStore: GroupStore,
+    private val unlock: UnlockPrivateGroups,
 ) : MviViewModel<GroupDetailState, GroupDetailIntent, GroupDetailEffect>(GroupDetailState()) {
-    private var links: List<SavedLink>? = null
-    private var groups: List<LinkGroup>? = null
+    private var library: Library? = null
     private var resumed = false
     private var gone = false
     private var closed = false
 
+    /** A switch of Private is running, or has succeeded and this page is on its way out. */
+    private var switching = false
+
     init {
         viewModelScope.launch {
-            combine(store.watchAll(), observeGroups()) { l, g -> l to g }.collect { (latestLinks, latestGroups) ->
-                links = latestLinks
-                groups = latestGroups
+            observeVisibleLibrary().collect {
+                library = it
                 refresh()
             }
         }
         viewModelScope.launch {
-            deletedGroups.pending.collect {
-                gone = it?.group?.id == groupId
+            groupUndos.pending.collect {
+                gone = it is GroupUndo.Delete && it.group.id == groupId
                 closeIfGone()
             }
         }
@@ -56,8 +67,11 @@ class GroupDetailViewModel(
             }
             is GroupDetailIntent.LinkOptionsRequested -> if (resumed) sendEffect(GroupDetailEffect.OpenLinkOptions(intent.url))
             GroupDetailIntent.MoreTapped -> if (resumed) sendEffect(GroupDetailEffect.OpenGroupOptions)
-            GroupDetailIntent.RenameTapped -> sendEffect(GroupDetailEffect.OpenEditGroup(groupId))
-            GroupDetailIntent.DeleteTapped -> sendEffect(GroupDetailEffect.OpenDeleteGroup)
+            GroupDetailIntent.RenameTapped -> if (!switching) sendEffect(GroupDetailEffect.OpenEditGroup(groupId))
+            GroupDetailIntent.DeleteTapped -> if (!switching) sendEffect(GroupDetailEffect.OpenDeleteGroup)
+            // Not limited to a resumed page: the phone's PIN screen pauses it.
+            is GroupDetailIntent.PrivateSwitched -> switchPrivate(intent.on)
+            GroupDetailIntent.ScreenLockSettingsTapped -> unlock.openScreenLockSettings()
             GroupDetailIntent.Resumed -> {
                 resumed = true
                 refresh()
@@ -65,6 +79,40 @@ class GroupDetailViewModel(
             }
             GroupDetailIntent.Paused -> resumed = false
         }
+    }
+
+    private suspend fun switchPrivate(on: Boolean) {
+        val group = library?.groups?.byId(groupId) ?: return
+        if (switching || group.isPrivate == on) return
+        switching = true
+        // Unlock before writing: a private page while locked would be taken off the history.
+        if (on) {
+            when (unlock()) {
+                UnlockResult.Unlocked -> Unit
+                UnlockResult.Refused -> {
+                    switching = false
+                    return
+                }
+                UnlockResult.NeedsScreenLock -> {
+                    switching = false
+                    sendEffect(GroupDetailEffect.OpenSetUpLock)
+                    return
+                }
+            }
+        }
+        try {
+            withContext(NonCancellable) {
+                groupStore.setPrivate(groupId, on)
+                if (!on) groupUndos.offer(GroupUndo.MakePublic(group))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            switching = false
+            return
+        }
+        if (on) sendEffect(GroupDetailEffect.ShowLongMessage(privateMessage(group.name)))
+        sendEffect(GroupDetailEffect.GoHome)
     }
 
     private suspend fun closeIfGone() {
@@ -75,9 +123,8 @@ class GroupDetailViewModel(
     }
 
     private fun refresh(filter: LinkFilter = state.value.filter) {
-        val all = links ?: return
-        val groups = groups ?: return
-        setState { derive(all, groups, filter, clock.now()) }
+        val library = library ?: return
+        setState { derive(library.links, library.groups, filter, clock.now()) }
     }
 
     private fun derive(all: List<SavedLink>, groups: List<LinkGroup>, filter: LinkFilter, now: Instant): GroupDetailState {
@@ -95,7 +142,7 @@ class GroupDetailViewModel(
         }
         return GroupDetailState(
             header = GroupHeader(
-                group.id, group.name, countText, groupMark(group.name), group.colour, mine.size, unread, summary,
+                group.id, group.name, countText, groupMark(group.name), group.colour, mine.size, unread, summary, group.isPrivate,
             ),
             filter = filter,
             rows = visible.map { linkRow(it, now) },

@@ -45,6 +45,7 @@ import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
 import org.example.clink.core.ui.LinkCard
+import org.example.clink.core.ui.PrivateIcon
 import org.jetbrains.compose.resources.vectorResource
 
 @Composable
@@ -55,7 +56,10 @@ fun GroupDetailScreen(
     onOpenGroupOptions: () -> Unit,
     onEditGroup: (String) -> Unit,
     onDeleteGroup: () -> Unit,
+    onSetUpLock: () -> Unit,
+    onGoHome: () -> Unit,
     showMessage: (String) -> Unit,
+    showLongMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = ClinkTheme.colors
@@ -71,6 +75,9 @@ fun GroupDetailScreen(
             is GroupDetailEffect.OpenEditGroup -> onEditGroup(it.groupId)
             GroupDetailEffect.OpenDeleteGroup -> onDeleteGroup()
             GroupDetailEffect.Close -> onBack()
+            GroupDetailEffect.OpenSetUpLock -> onSetUpLock()
+            is GroupDetailEffect.ShowLongMessage -> showLongMessage(it.text)
+            GroupDetailEffect.GoHome -> onGoHome()
         }
     }
 
@@ -100,12 +107,23 @@ fun GroupDetailScreen(
         ) {
             LetterTile(header.letter, 48, 12, 20, swatch.background, swatch.letter, grotesk)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = colors.ink,
-                    ),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        header.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = TextStyle(
+                            fontFamily = grotesk, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = colors.ink,
+                        ),
+                    )
+                    if (header.isPrivate) {
+                        Box(
+                            Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(colors.raised),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PrivateIcon(16.dp, colors.onRaised)
+                        }
+                    }
+                }
                 Text(header.summary, style = TextStyle(fontFamily = inter, fontSize = 13.sp, color = colors.muted))
             }
             Box(

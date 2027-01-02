@@ -11,14 +11,20 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import org.example.clink.core.FakeIdentityVerifier
+import org.example.clink.core.auth.UnlockPrivateGroups
 import org.example.clink.core.url.LinkActions
 import org.example.clink.data.links.DeletedGroup
-import org.example.clink.data.links.DeletedGroupHolder
+import org.example.clink.data.links.GroupStore
+import org.example.clink.data.links.GroupUndo
+import org.example.clink.data.links.GroupUndoHolder
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.LinkGroup
 import org.example.clink.data.links.LinksOnDelete
 import org.example.clink.data.links.GroupColour
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
@@ -32,6 +38,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -67,6 +74,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -102,7 +110,10 @@ class GroupDetailViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private val deletedGroups = DeletedGroupHolder()
+    private val lock = PrivacyLock()
+    private val groupUndos = GroupUndoHolder(lock)
+    private val verifier = FakeIdentityVerifier()
+    private val unlock = UnlockPrivateGroups(lock, verifier)
 
     private fun deletedOf(id: String) = DeletedGroup(
         LinkGroup(id, id, GroupColour.Blue), Instant.fromEpochMilliseconds(0), LinksOnDelete.MoveToInbox, emptyList(),
@@ -127,9 +138,13 @@ class GroupDetailViewModelTest {
         isRead: Boolean = false,
     ) = SavedLink(url, title, domain, senderApp, groupId, note, now - ago, isRead)
 
-    private fun TestScope.newViewModel(vararg links: SavedLink, groupId: String = "recipes"): GroupDetailViewModel {
+    private fun TestScope.newViewModel(
+        vararg links: SavedLink,
+        groupId: String = "recipes",
+        writes: GroupStore = groupStore,
+    ): GroupDetailViewModel {
         store.links.value = links.toList()
-        val vm = GroupDetailViewModel(groupId, store, observeGroupsOf(groupStore), deletedGroups, clock, actions)
+        val vm = GroupDetailViewModel(groupId, store, observeVisibleLibraryOf(store, groupStore, lock), groupUndos, clock, actions, writes, unlock)
         advanceUntilIdle()
         return vm
     }
@@ -170,9 +185,10 @@ class GroupDetailViewModelTest {
 
     @Test
     fun headerIsNullBeforeFirstEmission() = runTest {
-        val vm = GroupDetailViewModel("recipes", object : SavedLinkStore by store {
+        val silent = object : SavedLinkStore by store {
             override fun watchAll(): Flow<List<SavedLink>> = kotlinx.coroutines.flow.emptyFlow()
-        }, observeGroupsOf(), deletedGroups, clock, actions)
+        }
+        val vm = GroupDetailViewModel("recipes", silent, observeVisibleLibraryOf(silent), groupUndos, clock, actions, groupStore, unlock)
         advanceUntilIdle()
         assertNull(vm.state.value.header)
     }
@@ -229,7 +245,7 @@ class GroupDetailViewModelTest {
     fun holderNamingThisGroupWhileResumedSendsCloseOnce() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.Resumed)
-        deletedGroups.offer(deletedOf("recipes"))
+        groupUndos.offer(GroupUndo.Delete(deletedOf("recipes")))
         advanceUntilIdle()
         send(vm, GroupDetailIntent.Resumed)
         assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.Close), effectsOf(vm))
@@ -238,7 +254,7 @@ class GroupDetailViewModelTest {
     @Test
     fun holderNamingThisGroupWhilePausedWaitsForResume() = runTest {
         val vm = newViewModel(link("a"))
-        deletedGroups.offer(deletedOf("recipes"))
+        groupUndos.offer(GroupUndo.Delete(deletedOf("recipes")))
         advanceUntilIdle()
         assertEquals(emptyList(), effectsOf(vm))
         send(vm, GroupDetailIntent.Resumed)
@@ -249,9 +265,9 @@ class GroupDetailViewModelTest {
     fun holderNamingAnotherGroupOrNullSendsNoClose() = runTest {
         val vm = newViewModel(link("a"))
         send(vm, GroupDetailIntent.Resumed)
-        deletedGroups.offer(deletedOf("games"))
+        groupUndos.offer(GroupUndo.Delete(deletedOf("games")))
         advanceUntilIdle()
-        deletedGroups.take()
+        groupUndos.take()
         advanceUntilIdle()
         assertEquals(emptyList(), effectsOf(vm))
     }
@@ -458,5 +474,202 @@ class GroupDetailViewModelTest {
         assertEquals(listOf("b"), vm.state.value.rows.map { it.url })
         assertEquals(1, vm.state.value.header!!.linkCount)
         assertEquals(0, vm.state.value.header!!.unreadCount)
+    }
+
+    @Test
+    fun privateGroupIsShownUnlockedAndGoneAfterLocking() = runTest {
+        groupStore.setPrivate("recipes", true)
+        lock.unlock()
+        val vm = newViewModel(link("a"))
+        assertEquals("Recipes", vm.state.value.header?.name)
+        assertEquals(listOf("a"), vm.state.value.rows.map { it.url })
+        lock.lock()
+        advanceUntilIdle()
+        assertNull(vm.state.value.header)
+        assertEquals(emptyList(), vm.state.value.rows)
+    }
+
+    @Test
+    fun privateGroupOpenedWhileLockedShowsNothing() = runTest {
+        groupStore.setPrivate("recipes", true)
+        val vm = newViewModel(link("a"))
+        assertNull(vm.state.value.header)
+        assertEquals(emptyList(), vm.state.value.rows)
+    }
+
+    private val recipes get() = groupStore.groups.value.first { it.id == "recipes" }
+
+    private fun TestScope.privatePage(writes: GroupStore = groupStore): GroupDetailViewModel {
+        lock.unlock()
+        groupStore.groups.value = groupStore.groups.value.map { if (it.id == "recipes") it.copy(isPrivate = true) else it }
+        return newViewModel(writes = writes)
+    }
+
+    private val madePrivate = listOf(
+        GroupDetailEffect.ShowLongMessage("Recipes is private. Pull down on Home to open it."),
+        GroupDetailEffect.GoHome,
+    )
+
+    @Test
+    fun turningPrivateOnUnlocksThenWritesAndGoesHome() = runTest {
+        var unlockedAtWrite = false
+        val vm = newViewModel(writes = object : GroupStore by groupStore {
+            override suspend fun setPrivate(id: String, isPrivate: Boolean) {
+                unlockedAtWrite = lock.session.value != null
+                groupStore.setPrivate(id, isPrivate)
+            }
+        })
+
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+
+        assertTrue(unlockedAtWrite)
+        assertTrue(recipes.isPrivate)
+        assertTrue(vm.state.value.header!!.isPrivate)
+        assertEquals(madePrivate, effectsOf(vm))
+        assertEquals(1, verifier.confirmCalls)
+        assertNull(groupUndos.take())
+    }
+
+    @Test
+    fun aRefusedCheckLeavesTheGroupPublic() = runTest {
+        verifier.answer = false
+        val vm = newViewModel()
+
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+
+        assertFalse(recipes.isPrivate)
+        assertNull(lock.session.value)
+        assertEquals(emptyList(), effectsOf(vm))
+        verifier.answer = true
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+        assertTrue(recipes.isPrivate)
+    }
+
+    @Test
+    fun turningPrivateOnWithoutAScreenLockOpensTheSetUpSheet() = runTest {
+        verifier.setUp = false
+        val vm = newViewModel()
+
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.OpenSetUpLock), effectsOf(vm))
+        assertFalse(recipes.isPrivate)
+        assertEquals(0, verifier.confirmCalls)
+        send(vm, GroupDetailIntent.ScreenLockSettingsTapped)
+        assertEquals(1, verifier.settingsCalls)
+    }
+
+    @Test
+    fun turningPrivateOnWhileUnlockedAsksNothing() = runTest {
+        lock.unlock()
+        val vm = newViewModel()
+
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+
+        assertEquals(0, verifier.confirmCalls)
+        assertEquals(madePrivate, effectsOf(vm))
+    }
+
+    @Test
+    fun aFailedSwitchOnSendsNothingAndCanBeTriedAgain() = runTest {
+        groupStore.failWrites = true
+        val vm = newViewModel()
+
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+
+        assertFalse(vm.state.value.header!!.isPrivate)
+        assertEquals(emptyList(), effectsOf(vm))
+        groupStore.failWrites = false
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+        assertEquals(madePrivate, effectsOf(vm))
+    }
+
+    @Test
+    fun turningPrivateOffAsksNothingOffersUndoAndGoesHome() = runTest {
+        val vm = privatePage()
+        val before = recipes
+
+        send(vm, GroupDetailIntent.PrivateSwitched(false))
+
+        assertFalse(recipes.isPrivate)
+        assertEquals(0, verifier.confirmCalls)
+        assertEquals(GroupUndo.MakePublic(before), groupUndos.pending.first())
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.GoHome), effectsOf(vm))
+    }
+
+    @Test
+    fun aFailedSwitchOffOffersNoUndoAndCanBeTriedAgain() = runTest {
+        val vm = privatePage()
+        groupStore.failWrites = true
+
+        send(vm, GroupDetailIntent.PrivateSwitched(false))
+
+        assertNull(groupUndos.pending.first())
+        assertEquals(emptyList(), effectsOf(vm))
+        groupStore.failWrites = false
+        send(vm, GroupDetailIntent.PrivateSwitched(false))
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.GoHome), effectsOf(vm))
+    }
+
+    @Test
+    fun aSecondTapWritesOnceAndGoesHomeOnce() = runTest {
+        verifier.pending = CompletableDeferred()
+        var writes = 0
+        val vm = newViewModel(writes = object : GroupStore by groupStore {
+            override suspend fun setPrivate(id: String, isPrivate: Boolean) {
+                writes++
+                groupStore.setPrivate(id, isPrivate)
+            }
+        })
+
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+        verifier.pending?.complete(true)
+        advanceUntilIdle()
+        send(vm, GroupDetailIntent.PrivateSwitched(false))
+
+        assertEquals(1, writes)
+        assertEquals(1, verifier.confirmCalls)
+        assertEquals(madePrivate, effectsOf(vm))
+    }
+
+    @Test
+    fun renameAndDeleteAreIgnoredWhileSwitchingAndAfterwards() = runTest {
+        verifier.pending = CompletableDeferred()
+        val vm = newViewModel()
+        send(vm, GroupDetailIntent.PrivateSwitched(true))
+
+        send(vm, GroupDetailIntent.RenameTapped)
+        send(vm, GroupDetailIntent.DeleteTapped)
+        verifier.pending?.complete(true)
+        advanceUntilIdle()
+        send(vm, GroupDetailIntent.RenameTapped)
+        send(vm, GroupDetailIntent.DeleteTapped)
+
+        assertEquals(madePrivate, effectsOf(vm))
+    }
+
+    @Test
+    fun turningPrivateOffDoesNotCloseThePage() = runTest {
+        val vm = privatePage()
+        send(vm, GroupDetailIntent.Resumed)
+
+        send(vm, GroupDetailIntent.PrivateSwitched(false))
+
+        assertEquals(listOf<GroupDetailEffect>(GroupDetailEffect.GoHome), effectsOf(vm))
+    }
+
+    @Test
+    fun anUndoOfferedAsClinkLocksIsNotShown() = runTest {
+        val vm = privatePage(object : GroupStore by groupStore {
+            override suspend fun setPrivate(id: String, isPrivate: Boolean) {
+                lock.lock()
+                groupStore.setPrivate(id, isPrivate)
+            }
+        })
+
+        send(vm, GroupDetailIntent.PrivateSwitched(false))
+
+        assertNull(groupUndos.take())
     }
 }

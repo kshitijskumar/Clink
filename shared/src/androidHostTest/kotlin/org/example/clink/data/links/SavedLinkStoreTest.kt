@@ -26,15 +26,17 @@ class SavedLinkStoreTest {
     private val t1 = Instant.fromEpochMilliseconds(1_000)
     private val t2 = Instant.fromEpochMilliseconds(2_000)
 
-    private fun TestScope.newStore(clock: Clock): SavedLinkStore {
+    private class Fixture(val links: SavedLinkStore, val groups: GroupStore)
+
+    private fun TestScope.newFixture(clock: Clock): Fixture {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         ClinkDatabase.Schema.create(driver)
-        return SqlDelightSavedLinkStore(
-            database = ClinkDatabase(driver),
-            clock = clock,
-            io = StandardTestDispatcher(testScheduler),
-        )
+        val database = ClinkDatabase(driver)
+        val io = StandardTestDispatcher(testScheduler)
+        return Fixture(SqlDelightSavedLinkStore(database, clock, io), SqlDelightGroupStore(database, clock, io))
     }
+
+    private fun TestScope.newStore(clock: Clock): SavedLinkStore = newFixture(clock).links
 
     private suspend fun SavedLinkStore.saveLink(
         url: String = "https://example.com/a",
@@ -43,6 +45,7 @@ class SavedLinkStoreTest {
         senderApp: String? = "Chrome",
         groupId: String? = "recipes",
         note: String? = "note",
+        privateAsNew: Boolean = true,
     ) = save(
         url = url,
         title = title,
@@ -50,6 +53,7 @@ class SavedLinkStoreTest {
         senderApp = senderApp,
         groupId = groupId,
         note = note,
+        privateAsNew = privateAsNew,
     )
 
     @Test
@@ -342,5 +346,53 @@ class SavedLinkStoreTest {
         runCurrent()
         job.cancel()
         assertEquals(listOf<String?>("old", "new"), seen)
+    }
+
+    @Test
+    fun privateLinkSavedAsNewLosesOldNoteAndReadStatus() = runTest {
+        val clock = MutableClock(t1)
+        val fixture = newFixture(clock)
+        val hidden = fixture.groups.create("Hidden", GroupColour.Rose, isPrivate = true)
+        for (target in listOf("games", null, hidden)) {
+            fixture.links.delete(url)
+            clock.current = t1
+            fixture.links.saveLink(groupId = hidden, note = "secret")
+            fixture.links.setRead(url, true)
+            clock.current = t2
+            fixture.links.saveLink(title = "New", domain = "new.com", senderApp = "Slack", groupId = target, note = "")
+            assertEquals(
+                SavedLink(url, "New", "new.com", "Slack", target, null, t2, isRead = false),
+                fixture.links.findByUrl(url),
+            )
+        }
+    }
+
+    @Test
+    fun publicAndInboxLinksKeepNoteAndReadStatusWithEitherFlag() = runTest {
+        val fixture = newFixture(MutableClock(t1))
+        val public = fixture.groups.create("Open", GroupColour.Mint)
+        for (from in listOf(public, null)) {
+            for (privateAsNew in listOf(true, false)) {
+                fixture.links.delete(url)
+                fixture.links.saveLink(groupId = from, note = "keep")
+                fixture.links.setRead(url, true)
+                fixture.links.saveLink(groupId = "games", note = "", privateAsNew = privateAsNew)
+                val found = fixture.links.findByUrl(url)!!
+                assertEquals("keep", found.note, "from=$from privateAsNew=$privateAsNew")
+                assertTrue(found.isRead, "from=$from privateAsNew=$privateAsNew")
+            }
+        }
+    }
+
+    @Test
+    fun privateLinkKeepsNoteAndReadStatusWhenNotSavedAsNew() = runTest {
+        val fixture = newFixture(MutableClock(t1))
+        val hidden = fixture.groups.create("Hidden", GroupColour.Rose, isPrivate = true)
+        fixture.links.saveLink(groupId = hidden, note = "keep")
+        fixture.links.setRead(url, true)
+        fixture.links.saveLink(groupId = hidden, note = "", privateAsNew = false)
+        val found = fixture.links.findByUrl(url)!!
+        assertEquals("keep", found.note)
+        assertTrue(found.isRead)
     }
 }

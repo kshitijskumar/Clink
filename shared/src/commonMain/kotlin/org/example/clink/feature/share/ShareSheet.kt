@@ -27,11 +27,15 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -43,24 +47,25 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_check
 import clink.shared.generated.resources.ic_close
-import org.example.clink.core.di.AppContainer
+import clink.shared.generated.resources.ic_lock
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
+import org.example.clink.core.ui.PrivateIcon
+import org.example.clink.core.ui.SetUpLockSheet
+import org.example.clink.data.links.LinkGroup
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareSheet(
-    container: AppContainer,
-    content: SharedContent,
+    viewModel: ShareSheetViewModel,
     onSaved: (message: String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val viewModel = viewModel { ShareSheetViewModel(content, container.savedLinkStore, container.observeGroups) }
+    var setUpLock by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val sheetState = rememberBottomSheetState(
@@ -76,11 +81,18 @@ fun ShareSheet(
             } finally {
                 onClose()
             }
+            ShareSheetEffect.OpenSetUpLock -> setUpLock = true
         }
     }
 
     ClinkTheme {
         ShareSheetContent(state, sheetState, viewModel::onIntent)
+        if (setUpLock) {
+            SetUpLockSheet { openSettings ->
+                setUpLock = false
+                if (openSettings) viewModel.onIntent(ShareSheetIntent.ScreenLockSettingsTapped)
+            }
+        }
     }
 }
 
@@ -124,8 +136,8 @@ fun ShareSheetContent(
                     )
                 }
             }
-            if (state.groups.isNotEmpty()) {
-                GroupPicker(state, inter) { onIntent(ShareSheetIntent.SelectGroup(it)) }
+            if (state.groups.isNotEmpty() || state.showLockedChip) {
+                GroupPicker(state, inter, onIntent)
             }
             NoteField(state.note, inter) { onIntent(ShareSheetIntent.NoteChanged(it)) }
             if (state.saveError) {
@@ -210,7 +222,7 @@ private fun LinkCard(state: ShareSheetState, inter: FontFamily, grotesk: FontFam
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (String) -> Unit) {
+private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onIntent: (ShareSheetIntent) -> Unit) {
     val colors = ClinkTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -222,30 +234,76 @@ private fun GroupPicker(state: ShareSheetState, inter: FontFamily, onSelect: (St
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             state.groups.forEach { group ->
-                val selected = group.id == state.selectedGroupId
-                val shape = RoundedCornerShape(20.dp)
-                Row(
-                    Modifier.height(40.dp).clip(shape)
-                        .background(if (selected) colors.accent else colors.surface)
-                        .then(if (selected) Modifier else Modifier.border(BorderStroke(1.dp, colors.controlBorder), shape))
-                        .clickable { if (!selected) onSelect(group.id) }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (selected) Icon(vectorResource(Res.drawable.ic_check), contentDescription = null, tint = colors.onFilled, modifier = Modifier.size(16.dp))
-                    Text(
-                        group.name,
-                        style = TextStyle(
-                            fontFamily = inter,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = if (selected) colors.onFilled else colors.ink,
-                        ),
-                    )
+                GroupChip(group, selected = group.id == state.selectedGroupId, inter) {
+                    onIntent(ShareSheetIntent.SelectGroup(group.id))
                 }
             }
+            if (state.showLockedChip) LockedChip(inter) { onIntent(ShareSheetIntent.UnlockTapped) }
         }
+        if (state.showLockedChip) {
+            Text(
+                "Private groups stay hidden until you unlock them.",
+                style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupChip(group: LinkGroup, selected: Boolean, inter: FontFamily, onSelect: () -> Unit) {
+    val colors = ClinkTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+    val background = when {
+        selected -> colors.accent
+        group.isPrivate -> colors.raised
+        else -> colors.surface
+    }
+    val content = when {
+        selected -> colors.onFilled
+        group.isPrivate -> colors.onRaised
+        else -> colors.ink
+    }
+    val outlined = !selected && !group.isPrivate
+    Row(
+        Modifier.height(40.dp).clip(shape)
+            .background(background)
+            .then(if (outlined) Modifier.border(BorderStroke(1.dp, colors.controlBorder), shape) else Modifier)
+            .clickable { if (!selected) onSelect() }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (selected) Icon(vectorResource(Res.drawable.ic_check), contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        if (group.isPrivate) PrivateIcon(16.dp, content)
+        Text(
+            group.name,
+            style = TextStyle(
+                fontFamily = inter,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = 14.sp,
+                color = content,
+            ),
+        )
+    }
+}
+
+/** Stands in for the private groups until the phone confirms its owner. */
+@Composable
+private fun LockedChip(inter: FontFamily, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
+    Row(
+        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
+            .background(colors.raised)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(vectorResource(Res.drawable.ic_lock), contentDescription = null, tint = colors.onRaised, modifier = Modifier.size(15.dp))
+        Text(
+            "Private",
+            style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = colors.onRaised),
+        )
     }
 }
 

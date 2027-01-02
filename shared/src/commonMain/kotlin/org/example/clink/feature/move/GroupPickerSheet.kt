@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -36,8 +37,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import clink.shared.generated.resources.Res
 import clink.shared.generated.resources.ic_check
+import clink.shared.generated.resources.ic_fingerprint
+import clink.shared.generated.resources.ic_lock
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
+import org.example.clink.core.ui.PrivateIcon
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +49,7 @@ import org.jetbrains.compose.resources.vectorResource
 fun GroupPickerSheet(
     viewModel: GroupPickerViewModel,
     onClose: () -> Unit,
+    onSetUpLock: () -> Unit,
     showMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -62,6 +67,7 @@ fun GroupPickerSheet(
             } finally {
                 onClose()
             }
+            GroupPickerEffect.OpenSetUpLock -> onSetUpLock()
         }
     }
 
@@ -103,8 +109,17 @@ fun GroupPickerSheet(
             }
             val card = RoundedCornerShape(14.dp)
             Column(Modifier.fillMaxWidth().clip(card).background(colors.surface).border(1.dp, colors.cardBorder, card)) {
-                state.rows.forEachIndexed { i, row ->
-                    PickerRowItem(row, i < state.rows.lastIndex, inter, grotesk) {
+                // Inbox comes last, so every row above it has a divider.
+                state.rows.forEach { row ->
+                    PickerRowItem(row, divider = true, inter, grotesk) {
+                        viewModel.onIntent(GroupPickerIntent.Pick(row.groupId))
+                    }
+                }
+                if (state.showLockedRow) {
+                    LockedRow(inter) { viewModel.onIntent(GroupPickerIntent.UnlockTapped) }
+                }
+                state.inbox?.let { row ->
+                    PickerRowItem(row, divider = false, inter, grotesk) {
                         viewModel.onIntent(GroupPickerIntent.Pick(row.groupId))
                     }
                 }
@@ -149,7 +164,16 @@ private fun PickerRowItem(row: PickerRow, divider: Boolean, inter: FontFamily, g
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(row.name, style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = colors.ink))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    row.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = colors.ink),
+                )
+                if (row.isPrivate) PrivateIcon(14.dp, colors.muted)
+            }
             Text(row.subtitle, style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted))
         }
         if (row.selected) {
@@ -161,4 +185,27 @@ private fun PickerRowItem(row: PickerRow, divider: Boolean, inter: FontFamily, g
         }
     }
     if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rowDivider))
+}
+
+@Composable
+private fun LockedRow(inter: FontFamily, onClick: () -> Unit) {
+    val colors = ClinkTheme.colors
+    Row(
+        Modifier.fillMaxWidth().height(54.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(colors.raised),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(vectorResource(Res.drawable.ic_lock), contentDescription = null, tint = colors.onRaised, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("Private groups", style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = colors.ink))
+            Text("Unlock to choose one", style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.muted))
+        }
+        Icon(vectorResource(Res.drawable.ic_fingerprint), contentDescription = null, tint = colors.accentText, modifier = Modifier.size(20.dp))
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rowDivider))
 }

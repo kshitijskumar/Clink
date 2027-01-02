@@ -1,5 +1,6 @@
 package org.example.clink.feature.move
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -12,17 +13,23 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.example.clink.core.FakeIdentityVerifier
+import org.example.clink.core.auth.UnlockPrivateGroups
 import org.example.clink.data.links.FakeGroupStore
 import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.LinkGroup
-import org.example.clink.data.links.observeGroupsOf
+import org.example.clink.data.links.ObserveVisibleLibrary
+import org.example.clink.data.links.PrivacyLock
 import org.example.clink.data.links.SavedLink
 import org.example.clink.data.links.SavedLinkStore
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Instant
+import org.example.clink.data.links.observeVisibleLibraryOf
 
 private class FakeSavedLinkStore : SavedLinkStore {
     val links = MutableStateFlow<List<SavedLink>>(emptyList())
@@ -51,6 +58,7 @@ private class FakeSavedLinkStore : SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        privateAsNew: Boolean,
     ) = error("not used")
 }
 
@@ -58,6 +66,9 @@ private class FakeSavedLinkStore : SavedLinkStore {
 class GroupPickerViewModelTest {
     private val url = "https://example.com/a"
     private val store = FakeSavedLinkStore()
+    private val groupStore = FakeGroupStore()
+    private val lock = PrivacyLock()
+    private val verifier = FakeIdentityVerifier()
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
@@ -69,6 +80,9 @@ class GroupPickerViewModelTest {
         u, "Some title", "blog.example.dev", null, groupId, null, Instant.parse("2026-11-24T10:00:00Z"), false,
     )
 
+    private fun pickerOf(library: ObserveVisibleLibrary = observeVisibleLibraryOf(store, groupStore, lock)) =
+        GroupPickerViewModel(url, store, library, UnlockPrivateGroups(lock, verifier))
+
     private fun TestScope.newViewModel(groupId: String? = "dev-reads"): GroupPickerViewModel {
         store.links.value = listOf(
             link(url, groupId),
@@ -76,7 +90,7 @@ class GroupPickerViewModelTest {
             link("c", "recipes"),
             link("d", "recipes"),
         )
-        val vm = GroupPickerViewModel(url, store, observeGroupsOf())
+        val vm = pickerOf(observeVisibleLibraryOf(store))
         advanceUntilIdle()
         return vm
     }
@@ -94,14 +108,17 @@ class GroupPickerViewModelTest {
         return effects
     }
 
-    private fun GroupPickerViewModel.selectedId() = state.value.rows.single { it.selected }.groupId
+    private fun GroupPickerViewModel.allRows() = state.value.rows + listOfNotNull(state.value.inbox)
+
+    private fun GroupPickerViewModel.selectedId() = allRows().single { it.selected }.groupId
 
     @Test
     fun rowsAreGroupsInOrderThenInbox() = runTest {
-        val s = newViewModel().state.value
-        assertEquals(listOf("Dev reads", "Games", "Recipes", "Inbox"), s.rows.map { it.name })
-        assertEquals(listOf('D', 'G', 'R', 'I'), s.rows.map { it.letter })
-        assertEquals(listOf(GroupColour.Blue, GroupColour.Mint, GroupColour.Peach, null), s.rows.map { it.colour })
+        val vm = newViewModel()
+        val s = vm.state.value
+        assertEquals(listOf("Dev reads", "Games", "Recipes", "Inbox"), vm.allRows().map { it.name })
+        assertEquals(listOf('D', 'G', 'R', 'I'), vm.allRows().map { it.letter })
+        assertEquals(listOf(GroupColour.Blue, GroupColour.Mint, GroupColour.Peach, null), vm.allRows().map { it.colour })
         assertEquals("Some title", s.title)
         assertEquals("Keep in Dev reads", s.cta)
         assertEquals("Current group · 2 links", s.rows.single { it.name == "Dev reads" }.subtitle)
@@ -116,24 +133,24 @@ class GroupPickerViewModelTest {
             ),
         )
         store.links.value = listOf(link(url, "a"))
-        val vm = GroupPickerViewModel(url, store, observeGroupsOf(groupStore))
+        val vm = pickerOf(observeVisibleLibraryOf(store, groupStore))
         advanceUntilIdle()
-        assertEquals(listOf('G', '#', 'I'), vm.state.value.rows.map { it.letter })
+        assertEquals(listOf('G', '#', 'I'), vm.allRows().map { it.letter })
     }
 
     @Test
     fun subtitlesShowCurrentCountsAndNoGroup() = runTest {
-        val s = newViewModel().state.value
+        val vm = newViewModel()
         assertEquals(
             listOf("Current group · 2 links", "0 links", "2 links", "No group"),
-            s.rows.map { it.subtitle },
+            vm.allRows().map { it.subtitle },
         )
     }
 
     @Test
     fun singularLinkCount() = runTest {
         store.links.value = listOf(link(url, "games"))
-        val vm = GroupPickerViewModel(url, store, observeGroupsOf())
+        val vm = pickerOf(observeVisibleLibraryOf(store))
         advanceUntilIdle()
         assertEquals("Current group · 1 link", vm.state.value.rows.single { it.groupId == "games" }.subtitle)
     }
@@ -141,7 +158,7 @@ class GroupPickerViewModelTest {
     @Test
     fun inboxLinkKeepsNoGroupSubtitleAndIsSelected() = runTest {
         val vm = newViewModel(groupId = null)
-        val inbox = vm.state.value.rows.last()
+        val inbox = vm.state.value.inbox!!
         assertEquals("No group", inbox.subtitle)
         assertEquals(true, inbox.selected)
         assertEquals("Keep in Inbox", vm.state.value.cta)
@@ -164,7 +181,7 @@ class GroupPickerViewModelTest {
     @Test
     fun pickAndConfirmDoNothingBeforeFirstEmission() = runTest {
         store.silent = true
-        val vm = GroupPickerViewModel(url, store, observeGroupsOf())
+        val vm = pickerOf(observeVisibleLibraryOf(store))
         advanceUntilIdle()
         send(vm, GroupPickerIntent.Pick("games"))
         send(vm, GroupPickerIntent.Confirm)
@@ -238,5 +255,135 @@ class GroupPickerViewModelTest {
         val vm = newViewModel()
         send(vm, GroupPickerIntent.Dismiss)
         assertEquals(listOf(GroupPickerEffect.Close), drainEffects(vm))
+    }
+
+    private suspend fun TestScope.privateGames(id: String = "games"): GroupPickerViewModel {
+        groupStore.setPrivate(id, true)
+        store.links.value = listOf(link(url, "dev-reads"))
+        val vm = pickerOf()
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun GroupPickerViewModel.rowIds() = allRows().map { it.groupId }
+
+    @Test
+    fun lockedPickerLeavesOutPrivateGroups() = runTest {
+        assertEquals(listOf("dev-reads", "recipes", null), privateGames().rowIds())
+    }
+
+    @Test
+    fun unlockedPickerListsPrivateGroups() = runTest {
+        lock.unlock()
+        assertEquals(listOf("dev-reads", "recipes", "games", null), privateGames().rowIds())
+    }
+
+    @Test
+    fun lockingWithAPrivateSelectionReturnsToTheCurrentGroup() = runTest {
+        lock.unlock()
+        val vm = privateGames()
+        send(vm, GroupPickerIntent.Pick("games"))
+        lock.lock()
+        advanceUntilIdle()
+        assertEquals(listOf("dev-reads", "recipes", null), vm.rowIds())
+        assertEquals("dev-reads", vm.selectedId())
+        assertEquals("Keep in Dev reads", vm.state.value.cta)
+        send(vm, GroupPickerIntent.Confirm)
+        assertEquals(emptyList(), store.moveCalls)
+    }
+
+    @Test
+    fun inboxSelectionSurvivesLockingAndOtherUpdates() = runTest {
+        lock.unlock()
+        val vm = privateGames()
+        send(vm, GroupPickerIntent.Pick(null))
+        lock.lock()
+        advanceUntilIdle()
+        store.links.value += link("e", "recipes")
+        advanceUntilIdle()
+        assertEquals(null, vm.selectedId())
+        assertEquals("Move to Inbox", vm.state.value.cta)
+    }
+
+    @Test
+    fun privateGroupsFollowPublicOnesByName() = runTest {
+        groupStore.setPrivate("recipes", true)
+        lock.unlock()
+        val vm = privateGames("dev-reads")
+        assertEquals(listOf("games", "dev-reads", "recipes", null), vm.rowIds())
+        assertEquals(listOf(false, true, true, false), vm.allRows().map { it.isPrivate })
+        assertFalse(vm.state.value.showLockedRow)
+    }
+
+    @Test
+    fun lockedRowShowsOnlyWhileLockedWithAPrivateGroup() = runTest {
+        assertFalse(newViewModel().state.value.showLockedRow)
+        val vm = privateGames()
+        assertTrue(vm.state.value.showLockedRow)
+        groupStore.setPrivate("games", false)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.showLockedRow)
+    }
+
+    @Test
+    fun unlockingShowsPrivateGroupsAndKeepsThePick() = runTest {
+        val vm = privateGames()
+        send(vm, GroupPickerIntent.Pick("recipes"))
+        send(vm, GroupPickerIntent.UnlockTapped)
+        assertEquals(1, verifier.confirmCalls)
+        assertFalse(vm.state.value.showLockedRow)
+        assertEquals(listOf("dev-reads", "recipes", "games", null), vm.rowIds())
+        assertEquals("recipes", vm.selectedId())
+        assertEquals(emptyList(), drainEffects(vm))
+    }
+
+    @Test
+    fun refusedCheckChangesNothingAndCanBeAskedAgain() = runTest {
+        verifier.answer = false
+        val vm = privateGames()
+        val before = vm.state.value
+        send(vm, GroupPickerIntent.UnlockTapped)
+        assertEquals(before, vm.state.value)
+        assertEquals(emptyList(), drainEffects(vm))
+        send(vm, GroupPickerIntent.UnlockTapped)
+        assertEquals(2, verifier.confirmCalls)
+    }
+
+    @Test
+    fun noScreenLockOpensSetUpWithoutAsking() = runTest {
+        verifier.setUp = false
+        val vm = privateGames()
+        send(vm, GroupPickerIntent.UnlockTapped)
+        assertEquals(listOf(GroupPickerEffect.OpenSetUpLock), drainEffects(vm))
+        assertEquals(0, verifier.confirmCalls)
+        assertTrue(vm.state.value.showLockedRow)
+        send(vm, GroupPickerIntent.ScreenLockSettingsTapped)
+        assertEquals(1, verifier.settingsCalls)
+    }
+
+    @Test
+    fun secondTapWhileCheckingDoesNotAskAgain() = runTest {
+        val answer = CompletableDeferred<Boolean>()
+        verifier.pending = answer
+        val vm = privateGames()
+        send(vm, GroupPickerIntent.UnlockTapped)
+        send(vm, GroupPickerIntent.UnlockTapped)
+        assertEquals(1, verifier.confirmCalls)
+        answer.complete(true)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.showLockedRow)
+    }
+
+    @Test
+    fun movingToAPrivateGroupOnlyClosesThePicker() = runTest {
+        val vm = privateGames()
+        send(vm, GroupPickerIntent.UnlockTapped)
+        send(vm, GroupPickerIntent.Pick("games"))
+        send(vm, GroupPickerIntent.Confirm)
+        assertEquals(listOf<Pair<String, String?>>(url to "games"), store.moveCalls)
+        assertEquals(
+            listOf(GroupPickerEffect.Hide, GroupPickerEffect.ShowMessage("Moved to Games"), GroupPickerEffect.Close),
+            drainEffects(vm),
+        )
     }
 }

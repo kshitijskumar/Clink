@@ -38,5 +38,7 @@ interface SavedLinkStore {
         senderApp: String?,
         groupId: String?,
         note: String?,
+        /** true: a link now in a private group is replaced, as if it had never been saved. */
+        privateAsNew: Boolean,
     )
 }

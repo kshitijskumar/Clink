@@ -2,17 +2,21 @@ CREATE TABLE GroupEntity (
     id TEXT NOT NULL PRIMARY KEY,
     name TEXT NOT NULL,
     colour TEXT NOT NULL,
-    createdAtEpochMillis INTEGER NOT NULL
+    createdAtEpochMillis INTEGER NOT NULL,
+    isPrivate INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
 selectAll:
 SELECT * FROM GroupEntity;
 
 insert:
-INSERT INTO GroupEntity(id, name, colour, createdAtEpochMillis) VALUES (?, ?, ?, ?);
+INSERT INTO GroupEntity(id, name, colour, createdAtEpochMillis, isPrivate) VALUES (?, ?, ?, ?, ?);
 
 update:
 UPDATE GroupEntity SET name = :name, colour = :colour WHERE id = :id;
+
+setPrivateById:
+UPDATE GroupEntity SET isPrivate = :isPrivate WHERE id = :id;
 
 selectById:
 SELECT * FROM GroupEntity WHERE id = ?;
