@@ -369,6 +369,7 @@ class InboxViewModelTest {
         lock.unlock()
         val vm = privateRecipes()
         assertEquals("recipes", vm.suggestionFor("a")?.groupId)
+        assertEquals(true, vm.suggestionFor("a")?.isPrivate)
     }
 
     @Test

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -50,6 +51,7 @@ import clink.shared.generated.resources.ic_back
 import clink.shared.generated.resources.ic_chevron_right
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
+import org.example.clink.core.ui.PrivateIcon
 import org.jetbrains.compose.resources.vectorResource
 
 
@@ -134,7 +136,7 @@ fun LinkDetailScreen(
             val cardShape = RoundedCornerShape(14.dp)
             Column(Modifier.fillMaxWidth().clip(cardShape).background(colors.surface).border(1.dp, colors.cardBorder, cardShape)) {
                 InfoRow(
-                    "Group", state.groupName, 48, true, inter, bold = true,
+                    "Group", state.groupName, 48, true, inter, bold = true, isPrivate = state.isPrivate,
                     onClick = { onIntent(LinkDetailIntent.GroupTapped) },
                 )
                 state.sourceApp?.let { InfoRow("Shared from", it, 44, true, inter) }
@@ -166,7 +168,7 @@ fun LinkDetailScreen(
 @Composable
 private fun InfoRow(
     label: String, value: String, height: Int, divider: Boolean, inter: FontFamily, bold: Boolean = false,
-    onClick: (() -> Unit)? = null,
+    isPrivate: Boolean = false, onClick: (() -> Unit)? = null,
 ) {
     val colors = ClinkTheme.colors
     Row(
@@ -176,14 +178,22 @@ private fun InfoRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(label, style = TextStyle(fontFamily = inter, fontSize = 14.sp, color = colors.muted))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.weight(1f).padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        ) {
             Text(
                 value,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
                 style = TextStyle(
                     fontFamily = inter, fontSize = 14.sp, color = colors.ink,
                     fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
                 ),
             )
+            if (isPrivate) PrivateIcon(14.dp, colors.muted)
             if (onClick != null) {
                 Icon(vectorResource(Res.drawable.ic_chevron_right), contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
             }

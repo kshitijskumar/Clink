@@ -34,6 +34,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -43,6 +44,7 @@ import clink.shared.generated.resources.ic_back
 import clink.shared.generated.resources.ic_check
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
+import org.example.clink.core.ui.PrivateIcon
 import org.example.clink.core.ui.LinkCard
 import org.jetbrains.compose.resources.vectorResource
 
@@ -123,7 +125,7 @@ private fun Actions(row: InboxRow, inter: FontFamily, onIntent: (InboxIntent) ->
             val swatch = colors.groupSwatch(suggestion.colour)
             ActionButton(
                 "Add to ${suggestion.name}", inter, Modifier.weight(1f),
-                background = swatch.background, contentColor = swatch.letter, check = true,
+                background = swatch.background, contentColor = swatch.letter, check = true, isPrivate = suggestion.isPrivate,
             ) { onIntent(InboxIntent.SuggestionAccepted(url)) }
             ActionButton("Other group", inter, Modifier) { onIntent(InboxIntent.ChooseGroupRequested(url)) }
         } else {
@@ -140,6 +142,7 @@ private fun ActionButton(
     background: Color? = null,
     contentColor: Color = ClinkTheme.colors.ink,
     check: Boolean = false,
+    isPrivate: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = ClinkTheme.colors
@@ -153,9 +156,11 @@ private fun ActionButton(
     ) {
         if (check) Icon(vectorResource(Res.drawable.ic_check), contentDescription = null, tint = contentColor, modifier = Modifier.size(14.dp))
         Text(
-            label, maxLines = 1,
+            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
             style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = contentColor),
         )
+        if (isPrivate) PrivateIcon(14.dp, contentColor)
     }
 }
 
