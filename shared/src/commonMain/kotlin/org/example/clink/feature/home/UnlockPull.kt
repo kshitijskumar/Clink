@@ -60,6 +60,7 @@ private val Threshold = 96.dp
 internal fun UnlockPull(enabled: Boolean, onUnlock: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberPullToRefreshState()
     val pulling by remember(state) { derivedStateOf { state.distanceFraction > 0f } }
+    val ready by remember(state) { derivedStateOf { state.distanceFraction >= 1f } }
     val cue = remember { PullCue() }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -92,7 +93,7 @@ internal fun UnlockPull(enabled: Boolean, onUnlock: () -> Unit, content: @Compos
         if (pulling) {
             Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).clipToBounds().padding(horizontal = 20.dp)) {
                 PullCard(
-                    ready = { state.distanceFraction >= 1f },
+                    ready = ready,
                     progress = { cue.progress(state.distanceFraction) },
                     pop = { pop.value },
                     modifier = Modifier.graphicsLayer {
@@ -105,7 +106,7 @@ internal fun UnlockPull(enabled: Boolean, onUnlock: () -> Unit, content: @Compos
 }
 
 @Composable
-private fun PullCard(ready: () -> Boolean, progress: () -> Float, pop: () -> Float, modifier: Modifier) {
+private fun PullCard(ready: Boolean, progress: () -> Float, pop: () -> Float, modifier: Modifier) {
     val colors = ClinkTheme.colors
     val inter = ClinkTheme.fonts.inter
     val track = colors.onRaised.copy(alpha = 0.15f)
@@ -124,10 +125,10 @@ private fun PullCard(ready: () -> Boolean, progress: () -> Float, pop: () -> Flo
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (ready()) "Release to unlock" else "Pull down to unlock",
+                if (ready) "Release to unlock" else "Pull down to unlock",
                 style = TextStyle(fontFamily = inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = colors.onRaised),
             )
-            if (ready()) {
+            if (ready) {
                 Text("Scroll back up to cancel", style = TextStyle(fontFamily = inter, fontSize = 12.sp, color = colors.onRaised.copy(alpha = 0.75f)))
             }
         }
