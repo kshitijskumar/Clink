@@ -1,5 +1,6 @@
 package org.example.clink.core.url
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.CoreGraphics.CGRectMake
@@ -8,6 +9,7 @@ import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
+import platform.UIKit.popoverPresentationController
 import kotlin.coroutines.resume
 
 class IosLinkActions(private val presenter: () -> UIViewController) : LinkActions {
@@ -18,6 +20,7 @@ class IosLinkActions(private val presenter: () -> UIViewController) : LinkAction
         }
     }
 
+    @OptIn(ExperimentalForeignApi::class)
     override fun share(url: String, title: String) {
         val item: Any = NSURL.URLWithString(url) ?: url
         val vc = UIActivityViewController(listOf(item), null)
