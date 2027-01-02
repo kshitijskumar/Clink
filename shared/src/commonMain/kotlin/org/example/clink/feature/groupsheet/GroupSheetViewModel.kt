@@ -3,8 +3,11 @@ package org.example.clink.feature.groupsheet
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.example.clink.core.auth.UnlockPrivateGroups
+import org.example.clink.core.auth.UnlockResult
 import org.example.clink.core.mvi.MviViewModel
 import org.example.clink.core.ui.groupMark
+import org.example.clink.core.ui.privateMessage
 import org.example.clink.data.links.GroupColour
 import org.example.clink.data.links.GroupStore
 import org.example.clink.data.links.LinkGroup
@@ -19,6 +22,7 @@ class GroupSheetViewModel(
     observeVisibleLibrary: ObserveVisibleLibrary,
     private val store: GroupStore,
     random: Random,
+    private val unlock: UnlockPrivateGroups,
 ) : MviViewModel<GroupSheetState, GroupSheetIntent, GroupSheetEffect>(
     GroupSheetState(
         title = when (mode) {
@@ -30,6 +34,7 @@ class GroupSheetViewModel(
             is GroupSheetMode.Edit -> "Save"
         },
         draft = GroupDraft("", GroupColour.entries.random(random)),
+        showPrivateSwitch = mode == GroupSheetMode.Create,
     ),
 ) {
     private val editingId: String? = when (mode) {
@@ -72,6 +77,8 @@ class GroupSheetViewModel(
                 draft = draft.copy(colour = intent.colour)
                 recompute()
             }
+            is GroupSheetIntent.PrivateSwitched -> switchPrivate(intent.on)
+            GroupSheetIntent.ScreenLockSettingsTapped -> unlock.openScreenLockSettings()
             GroupSheetIntent.Submit -> submit()
             GroupSheetIntent.Dismiss -> when {
                 closing -> Unit
@@ -81,6 +88,17 @@ class GroupSheetViewModel(
         }
     }
 
+    // No check yet: the phone is asked when the group is created.
+    private suspend fun switchPrivate(on: Boolean) {
+        if (closing || submitting || mode != GroupSheetMode.Create) return
+        if (on && unlock.needsScreenLock()) {
+            sendEffect(GroupSheetEffect.OpenSetUpLock)
+            return
+        }
+        draft = draft.copy(isPrivate = on)
+        recompute()
+    }
+
     private suspend fun submit() {
         if (closing || !state.value.canSubmit) return
         submitting = true
@@ -88,7 +106,7 @@ class GroupSheetViewModel(
         val out = draft.normalised()
         try {
             when (mode) {
-                GroupSheetMode.Create -> sendEffect(GroupSheetEffect.OpenGroup(store.create(out.name, out.colour)))
+                GroupSheetMode.Create -> create(out)
                 is GroupSheetMode.Edit -> {
                     store.update(mode.groupId, out.name, out.colour)
                     close()
@@ -97,9 +115,34 @@ class GroupSheetViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            submitting = false
-            if (dismissRequested) close() else recompute()
+            submitFailed()
         }
+    }
+
+    private suspend fun create(group: GroupDraft) {
+        if (group.isPrivate) {
+            when (unlock()) {
+                UnlockResult.Unlocked -> Unit
+                UnlockResult.Refused -> {
+                    submitFailed()
+                    return
+                }
+                UnlockResult.NeedsScreenLock -> {
+                    sendEffect(GroupSheetEffect.OpenSetUpLock)
+                    submitFailed()
+                    return
+                }
+            }
+        }
+        val id = store.create(group.name, group.colour, group.isPrivate)
+        if (group.isPrivate) sendEffect(GroupSheetEffect.ShowLongMessage(privateMessage(group.name)))
+        sendEffect(GroupSheetEffect.OpenGroup(id))
+    }
+
+    /** Lets the sheet be used again, or closes it if that was asked for meanwhile. */
+    private suspend fun submitFailed() {
+        submitting = false
+        if (dismissRequested) close() else recompute()
     }
 
     private suspend fun close() {
@@ -125,6 +168,10 @@ class GroupSheetViewModel(
             copy(
                 loaded = isLoaded,
                 draft = current,
+                cta = when (mode) {
+                    GroupSheetMode.Create -> if (current.isPrivate) "Create private group" else "Create group"
+                    is GroupSheetMode.Edit -> cta
+                },
                 mark = groupMark(current.name),
                 error = clash?.takeUnless { isSubmitting }?.let { "You already have a group called ${it.name}" },
                 canSubmit = isLoaded && !isSubmitting && !current.isBlank && clash == null && changed,

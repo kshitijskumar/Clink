@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -38,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.example.clink.core.mvi.CollectEffects
 import org.example.clink.core.ui.ClinkTheme
 import org.example.clink.core.ui.LetterTile
+import org.example.clink.core.ui.PRIVATE_ON_SUBTITLE
+import org.example.clink.core.ui.PrivateSwitchRow
 import org.example.clink.data.links.GroupColour
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +50,8 @@ fun GroupSheet(
     viewModel: GroupSheetViewModel,
     onClose: () -> Unit,
     onOpenGroup: (String) -> Unit,
+    onSetUpLock: () -> Unit,
+    showLongMessage: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberBottomSheetState(
@@ -54,13 +60,19 @@ fun GroupSheet(
     )
 
     CollectEffects(viewModel.effects) { effect ->
-        try {
-            if (sheetState.isVisible) sheetState.hide()
-        } finally {
-            when (effect) {
-                GroupSheetEffect.Close -> onClose()
-                is GroupSheetEffect.OpenGroup -> onOpenGroup(effect.groupId)
+        suspend fun hideThen(action: () -> Unit) {
+            try {
+                if (sheetState.isVisible) sheetState.hide()
+            } finally {
+                action()
             }
+        }
+        when (effect) {
+            GroupSheetEffect.Close -> hideThen(onClose)
+            is GroupSheetEffect.OpenGroup -> hideThen { onOpenGroup(effect.groupId) }
+            // The sheet stays: the setup sheet opens over it, and a message needs nothing closed.
+            GroupSheetEffect.OpenSetUpLock -> onSetUpLock()
+            is GroupSheetEffect.ShowLongMessage -> showLongMessage(effect.text)
         }
     }
 
@@ -86,7 +98,8 @@ fun GroupSheet(
         val onIntent = viewModel::onIntent
         val swatch = colors.groupSwatch(state.draft.colour)
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -143,6 +156,13 @@ fun GroupSheet(
                         Swatch(colour, colour == state.draft.colour) { onIntent(GroupSheetIntent.ColourPicked(colour)) }
                     }
                 }
+            }
+            if (state.showPrivateSwitch) {
+                PrivateSwitchRow(
+                    checked = state.draft.isPrivate,
+                    subtitle = PRIVATE_ON_SUBTITLE,
+                    onChange = { onIntent(GroupSheetIntent.PrivateSwitched(it)) },
+                )
             }
             Box(
                 Modifier.fillMaxWidth().height(52.dp).alpha(if (state.canSubmit) 1f else 0.4f)

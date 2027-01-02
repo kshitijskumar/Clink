@@ -31,6 +31,7 @@ import org.example.clink.feature.group.GroupOptionsSheet
 import org.example.clink.feature.group.GroupDetailScreen
 import org.example.clink.feature.group.GroupDetailViewModel
 import org.example.clink.feature.groupsheet.GroupSheet
+import org.example.clink.feature.groupsheet.GroupSheetIntent
 import org.example.clink.feature.groupsheet.GroupSheetMode
 import org.example.clink.feature.groupsheet.GroupSheetViewModel
 import org.example.clink.feature.home.HomeIntent
@@ -66,16 +67,27 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit, showLongM
                 showMessage = showMessage,
             )
             if (newGroup) {
+                var setUpLockForGroup by remember { mutableStateOf(false) }
+                val groupSheet = rememberSheetViewModel(GroupSheetMode.Create) {
+                    GroupSheetViewModel(GroupSheetMode.Create, container.observeVisibleLibrary, container.groupStore, container.random, container.unlockPrivateGroups)
+                }
                 GroupSheet(
-                    rememberSheetViewModel(GroupSheetMode.Create) {
-                        GroupSheetViewModel(GroupSheetMode.Create, container.observeVisibleLibrary, container.groupStore, container.random)
-                    },
+                    groupSheet,
                     onClose = { newGroup = false },
                     onOpenGroup = {
                         newGroup = false
-                        if (entry.isResumed()) nav.navigate(GroupDetailRoute(it))
+                        // Not isResumed(): the answer from a PIN screen can arrive just before the page resumes.
+                        if (nav.currentBackStackEntry?.id == entry.id) nav.navigate(GroupDetailRoute(it))
                     },
+                    onSetUpLock = { setUpLockForGroup = true },
+                    showLongMessage = showLongMessage,
                 )
+                if (setUpLockForGroup) {
+                    SetUpLockSheet { openSettings ->
+                        setUpLockForGroup = false
+                        if (openSettings) groupSheet.onIntent(GroupSheetIntent.ScreenLockSettingsTapped)
+                    }
+                }
             }
             if (setUpLock) {
                 SetUpLockSheet { openSettings ->
@@ -128,10 +140,13 @@ fun AppNavHost(container: AppContainer, showMessage: (String) -> Unit, showLongM
                 val mode = GroupSheetMode.Edit(groupId)
                 GroupSheet(
                     rememberSheetViewModel(mode) {
-                        GroupSheetViewModel(mode, container.observeVisibleLibrary, container.groupStore, container.random)
+                        GroupSheetViewModel(mode, container.observeVisibleLibrary, container.groupStore, container.random, container.unlockPrivateGroups)
                     },
                     onClose = { editGroup = null },
                     onOpenGroup = {},
+                    // Editing has no Private switch, so neither of these is asked for.
+                    onSetUpLock = {},
+                    showLongMessage = showLongMessage,
                 )
             }
             if (deleteGroup) {
